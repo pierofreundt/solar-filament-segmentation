@@ -1,0 +1,16 @@
+# Lo que no entra al contexto de construcción de las imágenes
+.git
+.venv
+_interno
+datos
+datos_cache
+entregas
+notebooks
+docs
+tests
+plataforma/almacen
+plataforma/frontend/tests
+modelos/ultimo_punto.pt
+**/__pycache__
+**/.pytest_cache
+.env

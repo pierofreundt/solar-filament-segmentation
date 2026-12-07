@@ -1,0 +1,32 @@
+# Filum en dos contenedores:
+#   api  FastAPI con la U-Net (PyTorch en CPU), base SQLite y archivos en un volumen
+#   web  nginx con la interfaz; reenvía /api al contenedor api
+# Uso: docker compose up --build  y abrir http://localhost:8080
+services:
+  api:
+    build:
+      context: .
+      dockerfile: plataforma/backend/Dockerfile
+    environment:
+      FILUM_HILOS: ${FILUM_HILOS:-4}
+      FILUM_GONG_HABILITADO: ${FILUM_GONG_HABILITADO:-true}
+      FILUM_MAX_MB_SUBIDA: ${FILUM_MAX_MB_SUBIDA:-15}
+      FILUM_NIVEL_LOG: ${FILUM_NIVEL_LOG:-INFO}
+    volumes:
+      - ./datos:/srv/datos:ro
+      - almacen:/srv/plataforma/almacen
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: plataforma/frontend/Dockerfile
+    ports:
+      - "${FILUM_PUERTO:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  almacen:

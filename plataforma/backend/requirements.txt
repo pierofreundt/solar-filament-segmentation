@@ -1,0 +1,6 @@
+# Dependencias del backend. La imagen Docker instala antes torch 2.14.1 para CPU.
+numpy==2.5.4
+opencv-python-headless==4.14.0.94
+fastapi==0.143.3
+uvicorn==0.54.0
+pydantic==2.14.1

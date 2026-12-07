@@ -1,0 +1,156 @@
+"""Reglas de alerta configurables, basadas en criterios que se pueden verificar.
+
+Una alerta no es una predicción. El modelo detecta filamentos en una imagen;
+no fue entrenado ni validado para anticipar erupciones o eyecciones de masa
+coronal. Las reglas marcan situaciones que conviene que un especialista
+revise: mucha área filamentaria, un filamento muy largo, una disminución
+marcada del área entre observaciones cercanas (seguimiento) o una imagen de
+mala calidad.
+
+Los valores por defecto salen de las 537 imágenes de entrenamiento:
+área filamentaria del percentil 95 (1,6 % del disco) y largo del percentil 95
+de los filamentos anotados (387 px a 2048 px, unos 290 Mm).
+"""
+
+from . import almacen
+
+REGLAS = {
+    "area_alta": {
+        "nombre": "Área filamentaria alta",
+        "tipo": "deteccion",
+        "descripcion": "Se activa cuando el área detectada supera el porcentaje indicado del disco solar. "
+                       "El valor por defecto es el percentil 95 de las anotaciones de entrenamiento.",
+        "unidad": "% del disco",
+        "valor": 1.6,
+        "extra": None,
+        "activa": True,
+        "nivel": "atencion",
+    },
+    "filamento_largo": {
+        "nombre": "Filamento extenso",
+        "tipo": "deteccion",
+        "descripcion": "Se activa cuando algún filamento supera el largo indicado. Los filamentos grandes "
+                       "son los que suelen seguirse en los reportes de clima espacial. Por defecto, percentil 95 "
+                       "de los filamentos anotados.",
+        "unidad": "Mm",
+        "valor": 290.0,
+        "extra": None,
+        "activa": True,
+        "nivel": "atencion",
+    },
+    "disminucion_area": {
+        "nombre": "Disminución del área entre observaciones",
+        "tipo": "seguimiento",
+        "descripcion": "Compara con el análisis anterior más cercano (mismo método) dentro de la ventana de "
+                       "horas indicada. Se activa si el área bajó al menos el porcentaje indicado. Una "
+                       "desaparición rápida de un filamento puede acompañar a una erupción, pero también se "
+                       "debe a nubes o a la calidad de la imagen: requiere revisión humana.",
+        "unidad": "% de disminución",
+        "valor": 50.0,
+        "extra": 6.0,
+        "extra_unidad": "horas",
+        "activa": True,
+        "nivel": "prioritaria",
+    },
+    "calidad_baja": {
+        "nombre": "Calidad de imagen insuficiente",
+        "tipo": "calidad",
+        "descripcion": "Se activa si no se encuentra un disco solar completo (radio menor al indicado, como "
+                       "fracción del máximo) o si más del 5 % de los píxeles está saturado. En esos casos el "
+                       "resultado del modelo es poco confiable.",
+        "unidad": "radio relativo mínimo",
+        "valor": 0.8,
+        "extra": None,
+        "activa": True,
+        "nivel": "atencion",
+    },
+    "presencia": {
+        "nombre": "Presencia de filamentos",
+        "tipo": "deteccion",
+        "descripcion": "Registra cada análisis con al menos el número indicado de filamentos. Está desactivada "
+                       "por defecto porque casi todas las imágenes del Sol tienen filamentos.",
+        "unidad": "filamentos",
+        "valor": 1.0,
+        "extra": None,
+        "activa": False,
+        "nivel": "informativa",
+    },
+}
+
+
+def reglas_vigentes():
+    """Reglas con los valores guardados por el usuario, o los de por defecto."""
+    guardadas = almacen.leer_reglas_guardadas()
+    vigentes = []
+    for regla_id, base in REGLAS.items():
+        regla = dict(base)
+        regla["id"] = regla_id
+        regla["valor_defecto"] = base["valor"]
+        if regla_id in guardadas:
+            regla["activa"] = bool(guardadas[regla_id]["activa"])
+            regla["valor"] = guardadas[regla_id]["valor"]
+            if guardadas[regla_id]["extra"] is not None:
+                regla["extra"] = guardadas[regla_id]["extra"]
+        vigentes.append(regla)
+    return vigentes
+
+
+# Porcentaje de píxeles saturados (valor 250 o más) a partir del cual la imagen se considera dudosa
+SATURADOS_MAX_PCT = 5
+
+
+def evaluar(analisis_id, meta, resultado):
+    """Aplica las reglas activas a un análisis recién guardado y devuelve las alertas generadas."""
+    ind = resultado["indicadores"]
+    calidad = resultado["calidad"]
+    alertas = []
+    for regla in reglas_vigentes():
+        if not regla["activa"]:
+            continue
+        rid = regla["id"]
+        v = regla["valor"]
+        if rid == "area_alta" and ind["area_pct_disco"] >= v:
+            alertas.append(_alerta(regla, ind["area_pct_disco"],
+                                   f"El área detectada es {_num(ind['area_pct_disco'], 2)} % del disco "
+                                   f"(umbral {_num(v, 2)} %)."))
+        elif rid == "filamento_largo" and ind["largo_max_mm"] and ind["largo_max_mm"] >= v:
+            alertas.append(_alerta(regla, ind["largo_max_mm"],
+                                   f"El filamento más largo mide unos {_num(ind['largo_max_mm'], 0)} Mm "
+                                   f"(umbral {_num(v, 0)} Mm). Medida aproximada, proyectada sobre el disco."))
+        elif rid == "disminucion_area":
+            anterior = almacen.analisis_anterior(analisis_id, meta.get("fecha_obs"), regla["extra"])
+            if anterior and anterior["area_pct_disco"] > 0.1:
+                caida = 100 * (anterior["area_pct_disco"] - ind["area_pct_disco"]) / anterior["area_pct_disco"]
+                if caida >= v:
+                    alertas.append(_alerta(regla, caida,
+                                           f"El área bajó {_num(caida, 0)} % respecto de la observación "
+                                           f"{anterior['fecha_obs']} ({anterior['sitio']}, análisis "
+                                           f"#{anterior['id']}). Revisar si el cambio es real o se debe a la "
+                                           f"calidad de alguna de las dos imágenes."))
+        elif rid == "calidad_baja":
+            # Se informan solo las condiciones que fallaron, con sus valores
+            motivos = []
+            if calidad["radio_disco_rel"] < v:
+                motivos.append(f"el radio relativo del disco es {_num(calidad['radio_disco_rel'], 3)} "
+                               f"(mínimo {_num(v, 2)})")
+            if calidad["saturados_pct"] > SATURADOS_MAX_PCT:
+                motivos.append(f"el {_num(calidad['saturados_pct'], 1)} % de los píxeles de la imagen están "
+                               f"saturados (máximo {SATURADOS_MAX_PCT} %)")
+            if motivos:
+                alertas.append(_alerta(regla, calidad["radio_disco_rel"],
+                                       "En esta imagen " + " y ".join(motivos) + "."))
+        elif rid == "presencia" and ind["n_filamentos"] >= v:
+            alertas.append(_alerta(regla, ind["n_filamentos"],
+                                   f"Se detectaron {ind['n_filamentos']} filamentos."))
+    almacen.guardar_alertas(analisis_id, alertas)
+    return alertas
+
+
+def _num(valor, decimales):
+    """Número con coma decimal, como se escribe en español: _num(0.796, 2) da '0,80'."""
+    return f"{valor:.{decimales}f}".replace(".", ",")
+
+
+def _alerta(regla, valor, detalle):
+    return {"regla": regla["id"], "nivel": regla["nivel"], "titulo": regla["nombre"],
+            "detalle": detalle, "valor": float(valor), "umbral": float(regla["valor"])}
