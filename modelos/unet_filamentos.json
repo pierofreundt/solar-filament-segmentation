@@ -1,0 +1,27 @@
+{
+  "arquitectura": "U-Net",
+  "canales_entrada": 1,
+  "canales_base": 16,
+  "parametros": 1942289,
+  "lado_entrada": 1024,
+  "normalizacion": "imagen / mediana del disco solar - 1",
+  "perdida": "BCE + Dice",
+  "optimizador": "Adam, lr=0.001",
+  "lote": 4,
+  "lado_recorte": 384,
+  "epocas": 15,
+  "epoca_elegida": 13,
+  "perdida_val_elegida": 0.3869,
+  "dice_val_elegida": 0.6603,
+  "semilla": 2026,
+  "imagenes_entrenamiento": 537,
+  "imagenes_validacion": 70,
+  "minutos_entrenamiento": 161.3,
+  "fecha": "2026-12-07",
+  "postproceso": {
+    "umbral": 0.8,
+    "k_cierre": 25,
+    "area_min": 800
+  },
+  "postproceso_pq_validacion": 0.3154
+}

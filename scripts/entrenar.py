@@ -11,8 +11,8 @@ Uso, desde la raíz del repositorio:
     python scripts/entrenar.py               entrenamiento desde cero
     python scripts/entrenar.py --continuar   retoma desde el último punto guardado
 
-Duración medida en una laptop sin GPU (Intel i7 de 4 núcleos): unos 9 minutos
-por época, 15 épocas en total.
+Duración medida en una laptop sin GPU (Intel i7 de 4 núcleos): entre 10 y 13
+minutos por época según la carga de la máquina; las 15 épocas tomaron 161 minutos.
 """
 
 import argparse
