@@ -7,9 +7,11 @@ revise: mucha área filamentaria, un filamento muy largo, una disminución
 marcada del área entre observaciones cercanas (seguimiento) o una imagen de
 mala calidad.
 
-Los valores por defecto salen de las 537 imágenes de entrenamiento:
-área filamentaria del percentil 95 (1,6 % del disco) y largo del percentil 95
-de los filamentos anotados (387 px a 2048 px, unos 290 Mm).
+Los valores por defecto salen de las 537 imágenes de entrenamiento, medidas
+con las mismas funciones que usa la plataforma (scripts/umbrales_alertas.py):
+el percentil 95 del área filamentaria es 1,47 % del disco y el del largo de los
+filamentos anotados es 348 px a 2048 px, unos 267 Mm. Se usan redondeados:
+1,5 % y 270 Mm.
 """
 
 from . import almacen
@@ -21,7 +23,7 @@ REGLAS = {
         "descripcion": "Se activa cuando el área detectada supera el porcentaje indicado del disco solar. "
                        "El valor por defecto es el percentil 95 de las anotaciones de entrenamiento.",
         "unidad": "% del disco",
-        "valor": 1.6,
+        "valor": 1.5,
         "extra": None,
         "activa": True,
         "nivel": "atencion",
@@ -33,7 +35,7 @@ REGLAS = {
                        "son los que suelen seguirse en los reportes de clima espacial. Por defecto, percentil 95 "
                        "de los filamentos anotados.",
         "unidad": "Mm",
-        "valor": 290.0,
+        "valor": 270.0,
         "extra": None,
         "activa": True,
         "nivel": "atencion",

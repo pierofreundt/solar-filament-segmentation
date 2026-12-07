@@ -41,7 +41,7 @@ DESCRIPCION = {
     "referencia": {
         "titulo": "Prueba con anotación",
         "detalle": "100 imágenes de MAGFiLO no usadas en el entrenamiento. Permiten comparar con la máscara de referencia.",
-        "procedencia": "MAGFiLO 1.0 (Ahmadzadeh et al., 2024), imágenes GONG de 2011 a 2015",
+        "procedencia": "MAGFiLO 1.0 (Ahmadzadeh et al., 2024), imágenes GONG de 2011 a 2022",
         "con_referencia": True,
     },
     "demostracion": {

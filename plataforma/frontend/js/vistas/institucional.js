@@ -52,10 +52,11 @@ export function vistaInstitucional(main) {
 
     <div class="rejilla rejilla-3 separado">
       <section class="tarjeta texto-largo"><h2>Infraestructura</h2>
-        <ul class="separado"><li>CPU de 4 núcleos y 8 GB de RAM: unos 3 a 5 s por imagen.</li>
-        <li>Unos 2 GB de disco para la imagen Docker y el modelo, más el almacén de análisis.</li>
+        <ul class="separado"><li>Medido en una laptop con Intel Core i7 de 4 núcleos, sin GPU: unos 2 s por imagen, o 3 s si se descarga de GONG. Con la CPU ocupada por otros programas tarda más: de 7 a 14 s en la prueba con Docker.</li>
+        <li>El backend ocupa cerca de 1 GB de RAM con el modelo cargado.</li>
+        <li>Disco: 1,7 GB la imagen Docker del backend, que incluye PyTorch y el modelo, y 0,1 GB la de la interfaz, más el almacén de análisis.</li>
         <li>Conexión a internet solo para consultar GONG; el resto funciona sin conexión.</li>
-        <li>Con GPU, la inferencia baja a menos de un segundo sin cambiar el código.</li></ul></section>
+        <li>El código usa solo la CPU; con una GPU la inferencia sería más rápida, pero habría que indicar el dispositivo al cargar el modelo.</li></ul></section>
       <section class="tarjeta texto-largo"><h2>Integraciones y escalabilidad</h2>
         <ul class="separado"><li>API REST documentada: otros sistemas pueden pedir análisis y leer resultados en JSON o CSV.</li>
         <li>Una tarea programada puede analizar cada hora la última imagen de GONG.</li>
@@ -63,8 +64,8 @@ export function vistaInstitucional(main) {
         <li>Nuevas fuentes H-alfa (por ejemplo, otros observatorios) se agregan en un solo módulo.</li></ul></section>
       <section class="tarjeta texto-largo"><h2>Limitaciones actuales</h2>
         <ul class="separado"><li>El modelo no predice erupciones; solo detecta filamentos.</li>
-        <li>Entrenado con imágenes GONG de 2011 a 2015; otros telescopios pueden requerir ajuste.</li>
-        <li>Filamentos tenues o muy delgados se pierden, y a veces uno largo se parte en dos.</li>
+        <li>Entrenado con imágenes GONG de 2011 a 2022; otros telescopios pueden requerir ajuste.</li>
+        <li>Se pierde la mayoría de los filamentos pequeños y de los poco contrastados, y el 5 % de los filamentos anotados queda partido en dos o más detecciones.</li>
         <li>La puntuación de la red no es una probabilidad calibrada.</li>
         <li>No hay usuarios ni permisos: pensado para una red interna.</li></ul></section>
     </div>

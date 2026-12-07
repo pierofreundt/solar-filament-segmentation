@@ -85,7 +85,7 @@ export function htmlResultado(a) {
         ${cifra("Área filamentaria", porcentaje(ind.area_pct_disco), "del disco solar")}
         ${cifra("Filamento más largo", ind.largo_max_mm ? `${entero(ind.largo_max_mm)} Mm` : "no disponible", "aproximado")}
         ${cifra("Puntuación media", esUnet ? num(ind.puntuacion_media) : "no aplica", esUnet ? "no calibrada" : "")}
-        ${cifra("Calidad de imagen", calidadOk ? "Adecuada" : "Revisar", `radio ${num(cal.radio_disco_rel)}, saturación ${num(cal.saturados_pct, 1)} %`)}
+        ${cifra("Calidad de imagen", calidadOk ? "Adecuada" : "Revisar", `radio ${num(cal.radio_disco_rel)}, saturación ${num(cal.saturados_pct, 1)}\u00a0%`)}
         ${cifra("Tiempo de cálculo", `${num(ind.duracion_s, 1)} s`, "en CPU")}
       </div>
       <p class="aviso-metodo separado">Estos valores describen lo que el modelo detectó en esta imagen. No son métricas
