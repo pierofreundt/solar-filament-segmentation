@@ -6,3 +6,17 @@ __pycache__/
 .ipynb_checkpoints/
 *.pyc
 .venv/
+.pytest_cache/
+
+# Copias reducidas de las imágenes para entrenar (se regeneran con scripts/preparar_datos.py)
+datos_cache/
+
+# Punto de control del entrenamiento: solo sirve para reanudarlo
+modelos/ultimo_punto.pt
+
+# Datos de uso de la plataforma: base SQLite, imágenes de cada análisis, caché y logs
+plataforma/almacen/
+
+# Configuración local
+.env
+*.log

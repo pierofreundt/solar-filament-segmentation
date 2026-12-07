@@ -1,0 +1,2 @@
+# Los scripts de shell necesitan finales de línea LF también al clonar en Windows
+*.sh text eol=lf
