@@ -33,7 +33,9 @@ const RUTAS = [
   { patron: /^\/historial$/, id: "historial", titulo: "Historial", vista: () => vistaHistorial(main, acciones) },
   { patron: /^\/analisis\/(\d+)$/, id: "historial", titulo: "Análisis", vista: (m) => vistaDetalle(main, acciones, Number(m[1])) },
   { patron: /^\/comparar\/(\d+)\/(\d+)$/, id: "historial", titulo: "Comparar", vista: (m) => vistaComparar(main, acciones, Number(m[1]), Number(m[2])) },
-  { patron: /^\/alertas$/, id: "alertas", titulo: "Alertas", vista: () => vistaAlertas(main, acciones) },
+  // Alertas tiene pestañas: /alertas, /alertas/notificaciones, /alertas/reglas y /alertas/respuesta
+  { patron: /^\/alertas(?:\/(notificaciones|reglas|respuesta))?$/, id: "alertas", titulo: "Alertas",
+    vista: (m) => vistaAlertas(main, acciones, m[1] || "alertas") },
   { patron: /^\/modelo$/, id: "modelo", titulo: "Modelo", vista: () => vistaModelo(main) },
   { patron: /^\/institucional$/, id: "institucional", titulo: "Institucional", vista: () => vistaInstitucional(main) },
 ];
@@ -56,7 +58,9 @@ async function navegar() {
     return;
   }
   document.title = `${encontrada.titulo} | Filum`;
+  // Volver al inicio: en escritorio se desplaza el panel (main); en teléfono, la página entera
   window.scrollTo(0, 0);
+  main.scrollTop = 0;
   try {
     await encontrada.vista(coincidencia);
   } catch (e) {
@@ -96,6 +100,10 @@ botonMenu.addEventListener("click", abrirMenu);
 cortina.addEventListener("click", cerrarMenu);
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") cerrarMenu(); });
 window.addEventListener("hashchange", navegar);
+// Al recargar (F5), el navegador intenta devolver la página al desplazamiento anterior y podía dejarla
+// unos píxeles corrida. navegar() ya sube al inicio en cada cambio de página (el panel en escritorio,
+// la página en teléfono), así que el desplazamiento lo maneja la aplicación ("manual") y no el navegador.
+history.scrollRestoration = "manual";
 
 estadoServicio();
 acciones.actualizarAlertas();

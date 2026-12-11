@@ -93,7 +93,8 @@ export async function vistaPanel(main) {
     graficoTemporal(q("[data-serie]"), puntos, { unidad: " %", formatoX: formato });
     q("[data-serie]").insertAdjacentHTML("beforeend",
       `<p class="ayuda separado">Últimos 30 días con observaciones analizadas${unDia ? " (hora UTC)" : ""}. Cada punto es un análisis; clic para abrirlo.
-      ${omitidos ? `Los ${omitidos} análisis anteriores están en el <a href="#/historial">Historial</a>.` : ""}</p>`);
+      ${omitidos === 1 ? 'El análisis anterior está en el <a href="#/historial">Historial</a>.' : ""}
+      ${omitidos > 1 ? `Los ${omitidos} análisis anteriores están en el <a href="#/historial">Historial</a>.` : ""}</p>`);
   } else {
     q("[data-serie]").innerHTML = vacio("Todavía no hay observaciones analizadas",
       "Analiza imágenes de GONG o del conjunto con anotación para ver cómo cambia el área filamentaria en el tiempo.",

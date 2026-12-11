@@ -15,7 +15,7 @@ Filum es la aplicación web del proyecto. Analiza imágenes H-alfa del disco sol
 ```
 Navegador  ──  nginx (interfaz)  ──  /api/  ──  FastAPI  ──  U-Net y post-proceso (src/filamentos)
                                                    │
-                                                   ├── SQLite: análisis, filamentos, alertas y reglas
+                                                   ├── SQLite: análisis, filamentos, alertas, reglas y notificaciones
                                                    ├── Imágenes de cada análisis
                                                    └── Fuentes: MAGFiLO, imágenes subidas y archivo GONG
 ```
@@ -43,8 +43,8 @@ El umbral, el cierre y el área mínima se pueden cambiar en cada análisis desd
 | Panel | Totales, estado del modelo, área detectada en el tiempo, análisis por fuente y alertas recientes |
 | Analizar | Selección de la imagen, parámetros del post-proceso y visor con cinco vistas: superposición, original, probabilidad, máscara y errores frente a la anotación (esta última solo en Referencia) |
 | Historial | Lista filtrable de análisis, exportación a CSV, borrado y comparación de dos análisis |
-| Análisis | Detalle de un análisis: filamentos, indicadores, métricas frente a la anotación, alertas y reporte imprimible |
-| Alertas | Alertas pendientes y revisadas, y configuración de las reglas |
+| Análisis | Detalle de un análisis: filamentos, indicadores, métricas frente a la anotación, alertas con los pasos a seguir y reporte imprimible |
+| Alertas | Cuatro pestañas: alertas generadas, con los pasos a seguir y botones para avisar al equipo por mensaje o por correo; notificaciones registradas; configuración de las reglas; y cadena de respuesta ante una alerta |
 | Modelo | Ficha del modelo, curvas de entrenamiento y métricas en el conjunto de prueba |
 | Institucional | Problema, aplicaciones, arquitectura, limitaciones y trabajo futuro |
 
@@ -61,6 +61,12 @@ Las reglas se configuran en la pantalla Alertas (activación y valor). Los valor
 | Presencia de filamentos | Detección | Hay al menos un número dado de filamentos | 1 (desactivada) |
 
 La plataforma **detecta** filamentos y **sigue** su área entre observaciones. **No predice** erupciones: la desaparición rápida de un filamento puede acompañar a una erupción, pero también puede deberse a nubes o a la calidad de la imagen, por lo que esa alerta pide revisión humana.
+
+Cada alerta indica qué significa y los pasos para revisarla. La pantalla Alertas muestra además la cadena de respuesta: la plataforma detecta y avisa; un observador revisa la imagen y la compara con una observación cercana de otra estación GONG; si el filamento desapareció de verdad, la erupción se confirma con imágenes de ultravioleta extremo (SDO) y con coronógrafos (SOHO LASCO); y, si sale una eyección de masa coronal hacia la Tierra, los centros oficiales de clima espacial (NOAA SWPC y el servicio de la ESA) emiten los avisos de tormenta geomagnética. Los operadores de satélites, de redes eléctricas y de GNSS actúan con esos avisos, no con una alerta de Filum. Los textos están en `plataforma/frontend/js/protocolo.js`.
+
+Desde cada alerta se puede mandar un mensaje corto al canal del equipo de guardia o escribir un correo al responsable del monitoreo. El texto se arma con los datos de la alerta y sus pasos, y se puede editar antes de enviarlo. El envío es simulado: la API lo guarda en la tabla `notificaciones` y la pestaña Notificaciones lo muestra, pero no sale ningún correo ni mensaje. En una instalación real, en ese punto se conectaría un servidor de correo o un servicio de mensajería. Los destinatarios de ejemplo, `monitoreo.solar@example.org` y `#monitoreo-solar`, usan un dominio reservado para ejemplos.
+
+Si todavía no hay alertas, la pestaña Alertas ofrece analizar una imagen de ejemplo de la fuente Referencia que, con los valores por defecto de las reglas, genera una alerta. Es un análisis real con la U-Net: queda en el Historial y la alerta sale de las mismas reglas que cualquier otro análisis. La imagen está definida en `plataforma/frontend/js/protocolo.js` (`EJEMPLO_ALERTA`). Con los valores por defecto, 4 de las 100 imágenes de la fuente Referencia generan alguna alerta al analizarlas con la U-Net: 3 por filamento extenso y 1 por área alta y filamento extenso.
 
 ## API
 
@@ -85,6 +91,8 @@ La documentación interactiva (OpenAPI) está en `/api/docs`.
 | GET | `/api/analisis/{id}/reporte` | Reporte HTML imprimible |
 | GET | `/api/alertas` | Alertas (todas o solo pendientes) |
 | PATCH | `/api/alertas/{id}` | Marca una alerta como revisada |
+| POST | `/api/alertas/{id}/notificaciones` | Registra el aviso de una alerta por correo o por mensaje (simulado: no envía nada) |
+| GET | `/api/notificaciones` | Notificaciones registradas |
 | GET | `/api/reglas` | Reglas de alerta |
 | PUT | `/api/reglas/{id}` | Cambia una regla |
 

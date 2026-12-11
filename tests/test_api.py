@@ -135,3 +135,32 @@ def test_resumen_del_panel(cliente):
     for clave in ("total_analisis", "total_filamentos", "alertas_pendientes", "por_fuente", "serie", "ultimos"):
         assert clave in r
     assert str(config.DIR_ALMACEN) != ""
+
+
+def test_notificaciones_simuladas(cliente):
+    # Una alerta real: con el umbral de área en 0, cualquier análisis la genera
+    cliente.put("/api/reglas/area_alta", json={"activa": True, "valor": 0})
+    nombre = cliente.get("/api/fuentes/demostracion/imagenes").json()["imagenes"][0]["nombre"]
+    a = cliente.post("/api/analisis", json={"fuente": "demostracion", "nombre": nombre, "metodo": "clasico"}).json()
+    cliente.put("/api/reglas/area_alta", json={"activa": True, "valor": alertas.REGLAS["area_alta"]["valor"]})
+    alerta = next(al for al in cliente.get("/api/alertas").json() if al["analisis_id"] == a["id"])
+
+    datos = {"canal": "correo", "destinatario": "monitoreo.solar@example.org", "asunto": "Prueba", "mensaje": "Texto"}
+    r = cliente.post(f"/api/alertas/{alerta['id']}/notificaciones", json=datos)
+    assert r.status_code == 201
+    assert r.json()["simulada"] is True
+    assert cliente.get("/api/notificaciones").json()[0]["alerta_id"] == alerta["id"]
+
+    # Canal desconocido y alerta inexistente
+    datos_fax = dict(datos)
+    datos_fax["canal"] = "fax"
+    assert cliente.post(f"/api/alertas/{alerta['id']}/notificaciones", json=datos_fax).status_code == 422
+    assert cliente.post("/api/alertas/999999/notificaciones", json=datos).status_code == 404
+
+
+def test_js_y_css_se_revalidan(cliente):
+    # Como en nginx.conf: después de una actualización el navegador no debe usar versiones viejas
+    if not (config.DIR_FRONTEND / "index.html").exists():
+        pytest.skip("sin la carpeta del frontend")
+    assert cliente.get("/js/protocolo.js").headers["cache-control"] == "no-cache"
+    assert cliente.get("/css/estilos.css").headers["cache-control"] == "no-cache"

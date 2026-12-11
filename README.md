@@ -113,7 +113,7 @@ Filum es una aplicación web que usa el modelo entrenado para analizar imágenes
 - Analiza imágenes del conjunto de prueba (con métricas frente a la anotación), del test de Kaggle, del archivo público de la red GONG o subidas desde el navegador.
 - Muestra la probabilidad, la máscara, los errores frente a la anotación y una tabla con el área y el largo de cada filamento.
 - Guarda un historial de análisis, permite comparar dos observaciones y exportar a CSV o a un reporte imprimible.
-- Genera alertas configurables por área alta, filamentos extensos, disminución del área entre observaciones y calidad de imagen. La plataforma detecta y sigue filamentos; no predice erupciones.
+- Genera alertas configurables por área alta, filamentos extensos, disminución del área entre observaciones y calidad de imagen. Cada alerta trae los pasos a seguir y botones para avisar al equipo por mensaje o por correo; el envío es simulado y queda registrado en la plataforma. También explica qué pasa después de una alerta: quién la revisa, con qué instrumentos se confirma una erupción y quién emite los avisos oficiales. La plataforma detecta y sigue filamentos; no predice erupciones.
 
 ![Detalle de un análisis en Filum](docs/img/filum_analisis.png)
 

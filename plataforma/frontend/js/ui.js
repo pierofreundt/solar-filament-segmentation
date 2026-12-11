@@ -2,6 +2,7 @@
 
 import { api } from "./api.js";
 import { entero, esc, fechaLocal, fechaObs, num, porcentaje } from "./util.js";
+import { queHacer } from "./protocolo.js";
 
 export const ICONOS = {
   atencion: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.5l6 11H2z"/><path d="M8 6.5v3M8 11.6v.1"/></svg>',
@@ -12,6 +13,9 @@ export const ICONOS = {
   descargar: '<svg viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"/></svg>',
   documento: '<svg viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>',
   basura: '<svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M5 4.5l.6 9h4.8l.6-9"/></svg>',
+  correo: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2.5 4.5L8 9l5.5-4.5"/></svg>',
+  mensaje: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>',
+  imagen: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M5 9c1.5-.4 2.4-2 5-1.7"/></svg>',
 };
 
 export const NOMBRE_NIVEL = { atencion: "Atención", prioritaria: "Prioritaria", informativa: "Informativa" };
@@ -119,7 +123,8 @@ export function htmlResultado(a) {
     alertas = a.alertas.map((al) => `
       <div class="alerta">
         <div class="alerta-icono ${al.nivel}">${ICONOS[al.nivel] || ""}</div>
-        <div class="alerta-cuerpo"><h3>${esc(al.titulo)} ${etiquetaNivel(al.nivel)}</h3><p>${esc(al.detalle)}</p></div>
+        <div class="alerta-cuerpo"><h3>${esc(al.titulo)} ${etiquetaNivel(al.nivel)}</h3><p>${esc(al.detalle)}</p>
+          ${queHacer(al.regla)}</div>
       </div>`).join("");
   } else {
     alertas = `<p class="sub">Ninguna regla activa se cumplió en este análisis.</p>`;
@@ -134,7 +139,7 @@ export function htmlResultado(a) {
     ${indicadores}
     ${comparacion}
     <section class="tarjeta">
-      <div class="tarjeta-cabecera"><h2>Alertas</h2><a class="sub" href="#/alertas">Configurar reglas</a></div>
+      <div class="tarjeta-cabecera"><h2>Alertas</h2><a class="sub" href="#/alertas">Ir a Alertas para avisar al equipo</a></div>
       ${alertas}
     </section>
     <section class="tarjeta">

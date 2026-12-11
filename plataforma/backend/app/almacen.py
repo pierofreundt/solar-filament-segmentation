@@ -1,4 +1,4 @@
-"""Persistencia: base SQLite con los análisis, filamentos, alertas y reglas.
+"""Persistencia: base SQLite con los análisis, filamentos, alertas, reglas y notificaciones.
 
 SQLite viene con Python, no necesita un servidor aparte y guarda todo en un
 solo archivo (almacen/filum.db). Para varios usuarios simultáneos en una
@@ -70,8 +70,18 @@ CREATE TABLE IF NOT EXISTS reglas (
     valor       REAL NOT NULL,
     extra       REAL
 );
+CREATE TABLE IF NOT EXISTS notificaciones (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    alerta_id    INTEGER NOT NULL REFERENCES alertas(id) ON DELETE CASCADE,
+    creado       TEXT NOT NULL,
+    canal        TEXT NOT NULL,
+    destinatario TEXT NOT NULL,
+    asunto       TEXT NOT NULL,
+    mensaje      TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_analisis_fecha ON analisis(fecha_obs);
 CREATE INDEX IF NOT EXISTS idx_alertas_analisis ON alertas(analisis_id);
+CREATE INDEX IF NOT EXISTS idx_notificaciones_alerta ON notificaciones(alerta_id);
 """
 
 
@@ -231,6 +241,32 @@ def marcar_alerta(alerta_id, revisada):
         cambiadas = con.execute("UPDATE alertas SET revisada = ? WHERE id = ?",
                                 (1 if revisada else 0, alerta_id)).rowcount
     return cambiadas > 0
+
+
+# Notificaciones (simuladas) ---------------------------------------------------------
+# Filum no envía correos ni mensajes: registra lo que se habría enviado. En una instalación
+# real, aquí se conectaría un servidor de correo o un servicio de mensajería.
+
+def guardar_notificacion(alerta_id, canal, destinatario, asunto, mensaje):
+    """Registra una notificación de una alerta. Devuelve None si la alerta no existe."""
+    with conexion() as con:
+        if con.execute("SELECT 1 FROM alertas WHERE id = ?", (alerta_id,)).fetchone() is None:
+            return None
+        cursor = con.execute(
+            """INSERT INTO notificaciones (alerta_id, creado, canal, destinatario, asunto, mensaje)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (alerta_id, ahora(), canal, destinatario, asunto, mensaje))
+        fila = con.execute("SELECT * FROM notificaciones WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    return dict(fila)
+
+
+def listar_notificaciones(limite=200):
+    with conexion() as con:
+        filas = con.execute(
+            """SELECT n.*, l.titulo, l.nivel, l.analisis_id FROM notificaciones n
+               JOIN alertas l ON l.id = n.alerta_id
+               ORDER BY n.id DESC LIMIT ?""", (int(limite),)).fetchall()
+    return [dict(f) for f in filas]
 
 
 def leer_reglas_guardadas():

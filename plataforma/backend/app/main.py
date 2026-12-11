@@ -86,6 +86,13 @@ class CambioAlerta(BaseModel):
     revisada: bool
 
 
+class Notificacion(BaseModel):
+    canal: Literal["correo", "mensaje"]
+    destinatario: str = Field(min_length=3, max_length=200)
+    asunto: str = Field(default="", max_length=200)
+    mensaje: str = Field(min_length=1, max_length=4000)
+
+
 # Estado ----------------------------------------------------------------------------
 
 @app.get("/api/salud", tags=["estado"])
@@ -302,6 +309,24 @@ def cambiar_alerta(alerta_id: int, cambio: CambioAlerta):
     return {"id": alerta_id, "revisada": cambio.revisada}
 
 
+@app.post("/api/alertas/{alerta_id}/notificaciones", tags=["alertas"], status_code=201)
+def notificar_alerta(alerta_id: int, notificacion: Notificacion):
+    """Simula el aviso de una alerta por correo o por mensaje: lo registra, pero no envía nada."""
+    registro = almacen.guardar_notificacion(alerta_id, notificacion.canal, notificacion.destinatario.strip(),
+                                            notificacion.asunto.strip(), notificacion.mensaje.strip())
+    if registro is None:
+        raise HTTPException(404, "Alerta no encontrada")
+    log.info("Notificación simulada #%d de la alerta #%d (%s a %s): no se envió nada", registro["id"],
+             alerta_id, notificacion.canal, notificacion.destinatario)
+    registro["simulada"] = True
+    return registro
+
+
+@app.get("/api/notificaciones", tags=["alertas"])
+def ver_notificaciones(limite: int = Query(default=200, ge=1, le=1000)):
+    return almacen.listar_notificaciones(limite)
+
+
 @app.get("/api/reglas", tags=["alertas"])
 def ver_reglas():
     return alertas.reglas_vigentes()
@@ -320,6 +345,16 @@ def cambiar_regla(regla_id: str, cambio: CambioRegla):
 
 
 # Interfaz web (solo si la carpeta existe: uso local sin Docker) ------------------------------
+
+# Igual que en nginx.conf: los módulos JavaScript y la hoja de estilos se revalidan en cada carga.
+# Sin esto, después de actualizar los archivos el navegador puede seguir usando la versión anterior.
+@app.middleware("http")
+async def revalidar_js_y_css(request: Request, call_next):
+    respuesta = await call_next(request)
+    if request.url.path.endswith((".js", ".css")):    # endswith con tupla: termina en .js o en .css
+        respuesta.headers["Cache-Control"] = "no-cache"
+    return respuesta
+
 
 if (config.DIR_FRONTEND / "index.html").exists():
     app.mount("/", StaticFiles(directory=config.DIR_FRONTEND, html=True), name="frontend")
