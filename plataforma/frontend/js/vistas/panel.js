@@ -2,13 +2,45 @@
 // datos de análisis; si no hay análisis, se muestran estados vacíos (nunca datos inventados).
 
 import { api } from "../api.js";
-import { barrasHorizontales, graficoTemporal } from "../graficos.js";
-import { bloqueError, etiquetaNivel, NOMBRE_FUENTE, NOMBRE_METODO, vacio } from "../ui.js";
-import { entero, esc, fechaObs, num, porcentaje } from "../util.js";
+import { barrasHorizontales, graficoPorObservacion } from "../graficos.js";
+import { bloqueError, etiquetaNivel, ICONOS, NOMBRE_FUENTE, NOMBRE_METODO, vacio } from "../ui.js";
+import { entero, esc, fechaCorta, fechaObs, horaUTC, num, porcentaje } from "../util.js";
 
 const LIMBO = `<svg class="limbo" viewBox="0 0 420 200" aria-hidden="true">
   <path d="M40 200 A260 260 0 0 1 420 -10"/><path d="M80 200 A230 230 0 0 1 420 20"/>
   <path d="M120 200 A200 200 0 0 1 420 50"/><path d="M160 200 A170 170 0 0 1 420 80"/></svg>`;
+
+// Situación actual: lo primero que conviene mirar. Sale de r.situacion (recomendaciones.situacion() en la API):
+// cuántas alertas esperan revisión por nivel y la que conviene atender primero, con su acción recomendada.
+function htmlSituacion(s) {
+  if (s.estado === "normal") {
+    return `<section class="tarjeta situacion">
+      <div class="tarjeta-cabecera"><h2>Situación actual</h2><span class="etiqueta-estado bueno">${ICONOS.bueno}Sin alertas pendientes</span></div>
+      <p class="sub">Ninguna alerta espera revisión. Las reglas se aplican a cada análisis nuevo.</p></section>`;
+  }
+  // Conteo en texto: "1 prioritaria, 2 de atención"
+  const partes = [];
+  const n = s.por_nivel;
+  if (n.prioritaria === 1) partes.push("1 prioritaria");
+  if (n.prioritaria > 1) partes.push(`${n.prioritaria} prioritarias`);
+  if (n.atencion > 0) partes.push(`${n.atencion} de atención`);
+  if (n.informativa === 1) partes.push("1 informativa");
+  if (n.informativa > 1) partes.push(`${n.informativa} informativas`);
+  const p = s.principal;
+  const urgente = p.nivel === "prioritaria";
+  return `<section class="tarjeta situacion">
+    <div class="tarjeta-cabecera"><h2>Situación actual</h2><span class="sub">Pendientes: ${partes.join(", ")}</span></div>
+    <div class="situacion-cuerpo">
+      <div class="alerta-icono ${p.nivel} ${urgente ? "latiendo" : ""}">${ICONOS[p.nivel] || ""}</div>
+      <div class="situacion-texto">
+        <h3>${esc(p.titulo)} ${etiquetaNivel(p.nivel)}</h3>
+        <p>${esc(p.detalle)}</p>
+        <p class="recomendacion-linea"><strong>${esc(p.accion)}.</strong> Prioridad ${esc(p.prioridad)},
+          ${esc(p.plazo.toLowerCase())}. Actúa: ${esc(p.quien)}.</p>
+      </div>
+      <a class="boton ${urgente ? "boton-primario" : ""}" href="#/alerta/${p.alerta_id}">${ICONOS.ficha}Ver recomendación</a>
+    </div></section>`;
+}
 
 export async function vistaPanel(main) {
   main.innerHTML = `<div class="pagina"><div class="encabezado">${LIMBO}<div><h1>Panel</h1>
@@ -41,7 +73,9 @@ export async function vistaPanel(main) {
       <p>Actividad de análisis y desempeño del modelo de detección de filamentos.</p></div>
       <div class="encabezado-acciones"><a class="boton boton-primario" href="#/analizar">Nuevo análisis</a></div></div>
 
-    <div class="rejilla rejilla-4">
+    ${htmlSituacion(r.situacion)}
+
+    <div class="rejilla rejilla-4 separado">
       <div class="tarjeta indicador"><div class="etiqueta">Análisis realizados</div><div class="valor">${entero(r.total_analisis)}</div>
         <div class="nota">${r.analisis_con_referencia} con anotación de referencia</div></div>
       <div class="tarjeta indicador"><div class="etiqueta">Filamentos detectados</div><div class="valor">${entero(r.total_filamentos)}</div>
@@ -73,28 +107,30 @@ export async function vistaPanel(main) {
   const q = (s) => main.querySelector(s);
 
   if (r.serie.length) {
-    // Solo los últimos 30 días con observaciones: unir con una línea imágenes de 2011 y de 2026 no dice nada
-    const fecha = (s) => new Date(s.fecha_obs.replace(" ", "T") + "Z");
-    let ultima = 0;
-    for (const s of r.serie) ultima = Math.max(ultima, fecha(s).getTime());
-    const recientes = r.serie.filter((s) => fecha(s).getTime() >= ultima - 30 * 86400000);
+    // Todas las observaciones analizadas con la U-Net, hasta las 30 últimas (más puntos quedarían encimados).
+    // r.serie llega ordenada por fecha de observación; slice(-30) toma los 30 últimos elementos.
+    const recientes = r.serie.slice(-30);
     const omitidos = r.serie.length - recientes.length;
+    // Bajo cada punto va su fecha; si todas son del mismo día, la hora
+    const mismoDia = recientes.length > 1
+      && recientes[0].fecha_obs.slice(0, 10) === recientes[recientes.length - 1].fecha_obs.slice(0, 10);
     const puntos = recientes.map((s) => ({
-      x: fecha(s),
+      x: new Date(s.fecha_obs.replace(" ", "T") + "Z"),
       y: s.area_pct_disco,
+      etiqueta: mismoDia ? horaUTC(s.fecha_obs) : fechaCorta(s.fecha_obs),
       info: `<b>${esc(fechaObs(s.fecha_obs))}</b><br><span>${esc(s.sitio || "")}</span><br>${porcentaje(s.area_pct_disco)} del disco, ${s.n_filamentos} filamentos`,
       textoAccesible: `${fechaObs(s.fecha_obs)}: ${porcentaje(s.area_pct_disco)}`,
       alHacerClic: () => { location.hash = `#/analisis/${s.id}`; },
     }));
-    let primera = ultima;
-    for (const p of puntos) primera = Math.min(primera, p.x.getTime());
-    const unDia = ultima - primera <= 86400000;
-    const formato = (d) => (unDia ? d.toISOString().slice(11, 16) : d.toISOString().slice(5, 10));
-    graficoTemporal(q("[data-serie]"), puntos, { unidad: " %", formatoX: formato });
+    // La línea une solo observaciones con menos de 2 días entre sí: el Sol da media vuelta en unas dos
+    // semanas, así que en fechas lejanas se ven otros filamentos y una línea mostraría una evolución inventada
+    graficoPorObservacion(q("[data-serie]"), puntos, { unidad: " %", corte: 2 * 86400000 });
     q("[data-serie]").insertAdjacentHTML("beforeend",
-      `<p class="ayuda separado">Últimos 30 días con observaciones analizadas${unDia ? " (hora UTC)" : ""}. Cada punto es un análisis; clic para abrirlo.
-      ${omitidos === 1 ? 'El análisis anterior está en el <a href="#/historial">Historial</a>.' : ""}
-      ${omitidos > 1 ? `Los ${omitidos} análisis anteriores están en el <a href="#/historial">Historial</a>.` : ""}</p>`);
+      `<p class="ayuda separado">Un punto por observación analizada con la U-Net, en orden de fecha; la distancia entre
+      puntos no es proporcional al tiempo. La línea une solo observaciones con menos de 2 días entre sí: el Sol da media
+      vuelta en unas dos semanas y, entre fechas lejanas, se ven otros filamentos. Clic en un punto para abrir el análisis.
+      ${omitidos === 1 ? 'La observación anterior está en el <a href="#/historial">Historial</a>.' : ""}
+      ${omitidos > 1 ? `Las ${omitidos} observaciones anteriores están en el <a href="#/historial">Historial</a>.` : ""}</p>`);
   } else {
     q("[data-serie]").innerHTML = vacio("Todavía no hay observaciones analizadas",
       "Analiza imágenes de GONG o del conjunto con anotación para ver cómo cambia el área filamentaria en el tiempo.",
@@ -109,7 +145,7 @@ export async function vistaPanel(main) {
 
   q("[data-alertas]").innerHTML = r.alertas_recientes.length
     ? `<div class="lista-compacta">${r.alertas_recientes.map((a) => `
-        <a href="#/analisis/${a.analisis_id}"><div><div class="principal-linea">${esc(a.titulo)}</div>
+        <a href="#/alerta/${a.id}"><div><div class="principal-linea">${esc(a.titulo)}</div>
         <div class="secundaria">${esc(fechaObs(a.fecha_obs))}</div></div><div class="derecha">${etiquetaNivel(a.nivel)}</div></a>`).join("")}</div>`
     : vacio("Sin alertas", "Las reglas activas no se cumplieron en ningún análisis.");
 

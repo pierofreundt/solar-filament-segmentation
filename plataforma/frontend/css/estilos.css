@@ -76,8 +76,10 @@ body {
   font-size: 14px;
   line-height: 1.5;
   color: var(--texto);
-  /* Fondo fijo con luces difusas (azules y una cálida): es lo que se ve a través del vidrio */
+  /* Fondo fijo con ondas tenues abajo (img/ondas.svg) y luces difusas (azules y una cálida): es lo que se
+     ve a través del vidrio. La primera capa de la lista queda encima de las demás */
   background:
+    url("../img/ondas.svg") center bottom / 100% 34vh no-repeat,
     radial-gradient(1000px 700px at 88% -12%, rgba(47, 111, 224, 0.22), transparent 70%),
     radial-gradient(800px 600px at 6% 108%, rgba(242, 180, 90, 0.22), transparent 70%),
     radial-gradient(700px 500px at 45% 55%, rgba(120, 160, 235, 0.10), transparent 70%),
@@ -168,6 +170,11 @@ main {
 
 .pagina { animation: entrar var(--suave) ease-out; }
 @keyframes entrar { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* Las tarjetas de una rejilla entran una tras otra, con 40 ms de diferencia */
+.rejilla > * { animation: entrar var(--suave) ease-out both; }
+.rejilla > *:nth-child(2) { animation-delay: 40ms; }
+.rejilla > *:nth-child(3) { animation-delay: 80ms; }
+.rejilla > *:nth-child(4) { animation-delay: 120ms; }
 
 .encabezado {
   position: relative; display: flex; align-items: flex-end; justify-content: space-between;
@@ -457,6 +464,55 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
   background: var(--vidrio-fuerte); border: 1px solid var(--vidrio-linea); border-radius: var(--radio-chico);
 }
 
+/* Recomendación resumida: en cada alerta de la lista y en la situación actual del panel.
+   Dos clases pesan más que ".alerta-cuerpo p", que si no le impondría el gris y el margen */
+.alerta-cuerpo .recomendacion-linea, .situacion .recomendacion-linea { color: var(--texto); font-size: 13px; margin-top: 8px; }
+.acciones-vacio { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+
+/* Pulso suave en el icono de una alerta prioritaria sin revisar. Con "reducir movimiento" se apaga
+   (regla prefers-reduced-motion al final de este archivo) */
+.alerta-icono.latiendo { animation: latido 2.4s ease-out infinite; }
+@keyframes latido {
+  0% { box-shadow: 0 0 0 0 rgba(244, 114, 48, 0.35); }
+  70% { box-shadow: 0 0 0 9px rgba(244, 114, 48, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(244, 114, 48, 0); }
+}
+
+/* Situación actual (panel): icono, texto y el botón de la recomendación a la derecha */
+.situacion-cuerpo { display: flex; gap: 14px; align-items: flex-start; }
+.situacion-texto { flex: 1; min-width: 0; }
+.situacion-texto h3 { font-size: 15px; font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.situacion-texto p { color: var(--texto-2); font-size: 13px; margin-top: 4px; max-width: 900px; }
+.situacion-cuerpo > .boton { flex: none; align-self: center; }
+
+/* Ficha de decisión ------------------------------------------------------------------------------- */
+
+.volver { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 550; margin-bottom: 12px; }
+.volver svg { width: 14px; height: 14px; }
+/* La etiqueta de nivel ocupa el mismo alto que una cifra (32 px x 1,5), así las notas quedan alineadas */
+.indicador .valor-etiqueta { height: 48px; margin-top: 8px; display: flex; align-items: center; }
+.indicador .valor-etiqueta .etiqueta-estado { font-size: 14px; padding: 4px 12px 4px 8px; }
+.indicador .valor-etiqueta .etiqueta-estado svg { width: 16px; height: 16px; }
+.texto-ficha { font-size: 14px; color: var(--texto); max-width: 820px; }
+.texto-ficha.secundario { color: var(--texto-2); font-size: 13px; margin-top: 10px; }
+.accion-titulo { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.pasos-ficha, .lista-ficha { margin: 14px 0 0; padding-left: 20px; color: var(--texto-2); font-size: 13px; }
+.lista-ficha { margin-top: 0; }
+.pasos-ficha li + li, .lista-ficha li + li { margin-top: 6px; }
+.lista-recursos { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.lista-recursos li { display: grid; gap: 2px; font-size: 13px; }
+.lista-recursos span { color: var(--texto-2); }
+.escenarios { display: grid; gap: 18px; }
+.escenario h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.escenario p { color: var(--texto-2); font-size: 13px; }
+.escenario p + p { margin-top: 2px; }
+.escenario strong { color: var(--texto); font-weight: 550; }
+/* Nivel de escalamiento de la alerta: número relleno y texto en azul */
+.paso.actual .numero { background: var(--azul-600); color: #fff; box-shadow: 0 0 0 5px rgba(47, 111, 224, 0.14); }
+.paso.actual h3, .paso.actual .quien { color: var(--azul-700); }
+.paso.actual .quien { font-weight: 550; }
+.fuente-dato { color: var(--texto-3); font-size: 12.5px; }
+
 /* Diálogo para escribir un correo o un mensaje */
 .dialogo-ancho { width: min(620px, calc(100vw - 32px)); }
 .envio .campo { margin-top: 14px; }
@@ -582,8 +638,22 @@ textarea.entrada { height: auto; padding: 10px 12px; line-height: 1.5; resize: v
   /* En teléfono, "Marcar revisada" baja debajo del texto para no angostarlo; 42 px = icono (30) + espacio (12) */
   .alerta { flex-wrap: wrap; }
   .alerta-revisar { flex-basis: 100%; padding-left: 42px; }
+  /* El botón de la situación actual baja debajo del texto; 44 px = icono (30) + espacio (14).
+     El texto ocupa todo el resto de su fila (si no, con flex: 1 se encogería y el botón no bajaría) */
+  .situacion-cuerpo { flex-wrap: wrap; }
+  .situacion-texto { flex: 1 1 calc(100% - 44px); }
+  .situacion-cuerpo > .boton { margin-left: 44px; }
+  /* Evidencia en teléfono: cada fila se vuelve un bloque, con el dato, el valor y la fuente uno debajo
+     del otro (tres columnas no caben en 390 px). Estas reglas van después de las de .tabla y por eso ganan */
+  .tabla-evidencia thead { display: none; }
+  .tabla-evidencia tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--vidrio-linea); }
+  .tabla-evidencia tr:last-child { border-bottom: 0; }
+  .tabla-evidencia td { display: block; padding: 0; border: 0; }
+  .tabla-evidencia td:first-child { font-weight: 550; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  /* animation-delay en 0: sin esto, las tarjetas escalonadas quedarían invisibles durante su retraso */
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from filamentos.metricas import evaluar_imagen
 
-from . import VERSION, alertas, almacen, config, imagenes, reporte
+from . import VERSION, alertas, almacen, config, imagenes, recomendaciones, reporte
 from .fuentes import catalogo
 from .inferencia import servicio
 
@@ -128,6 +128,7 @@ def resumen():
     datos["alertas_recientes"] = almacen.listar_alertas(limite=6)
     datos["modelo_cargado"] = servicio.listo
     datos["metricas_prueba"] = servicio.metricas_prueba
+    datos["situacion"] = recomendaciones.situacion()
     return datos
 
 
@@ -299,7 +300,19 @@ def reporte_html(analisis_id: int):
 
 @app.get("/api/alertas", tags=["alertas"])
 def ver_alertas(pendientes: bool = False, limite: int = Query(default=100, ge=1, le=1000)):
-    return almacen.listar_alertas(pendientes, limite)
+    lista = almacen.listar_alertas(pendientes, limite)
+    for alerta in lista:
+        alerta["recomendacion"] = recomendaciones.resumen(alerta)   # acción, prioridad y plazo
+    return lista
+
+
+@app.get("/api/alertas/{alerta_id}/recomendacion", tags=["alertas"])
+def ver_recomendacion(alerta_id: int):
+    """Ficha de decisión: situación, acción recomendada, recursos, escalamiento, escenarios y evidencia."""
+    ficha = recomendaciones.recomendar(alerta_id, servicio.metricas_prueba)
+    if ficha is None:
+        raise HTTPException(404, "Alerta no encontrada")
+    return ficha
 
 
 @app.patch("/api/alertas/{alerta_id}", tags=["alertas"])
@@ -329,7 +342,10 @@ def ver_notificaciones(limite: int = Query(default=200, ge=1, le=1000)):
 
 @app.get("/api/reglas", tags=["alertas"])
 def ver_reglas():
-    return alertas.reglas_vigentes()
+    reglas = alertas.reglas_vigentes()
+    for regla in reglas:
+        regla["guia"] = recomendaciones.guia_regla(regla["id"])
+    return reglas
 
 
 @app.put("/api/reglas/{regla_id}", tags=["alertas"])
@@ -341,6 +357,7 @@ def cambiar_regla(regla_id: str, cambio: CambioRegla):
              cambio.extra)
     for regla in alertas.reglas_vigentes():
         if regla["id"] == regla_id:
+            regla["guia"] = recomendaciones.guia_regla(regla_id)
             return regla
 
 

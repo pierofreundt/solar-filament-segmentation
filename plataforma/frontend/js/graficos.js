@@ -2,7 +2,7 @@
 // Reglas: un solo eje vertical, líneas de 2 px, marcadores de 8 px con anillo del
 // color de la superficie, rejilla tenue y un tooltip al pasar el cursor.
 
-import { escalaEje, esc, num } from "./util.js";
+import { decimalesDelPaso, escalaEje, esc, num } from "./util.js";
 
 const NS = "http://www.w3.org/2000/svg";
 
@@ -28,42 +28,66 @@ function mostrarTooltip(t, x, y, html) {
   t.classList.add("visible");
 }
 
-// Serie temporal de puntos unidos por una línea. puntos: [{x: Date, y: número, info: html}]
-export function graficoTemporal(contenedor, puntos, { unidad = "", alto = 220, color = "var(--serie-1)", formatoX } = {}) {
+// Un punto por observación, en orden de fecha y a la misma distancia entre sí. Las observaciones son
+// irregulares (puede haber una de 2013 y otra de hoy): en un eje de tiempo real, las cercanas quedarían
+// encimadas. La línea une dos puntos seguidos solo si están a menos de `corte` milisegundos; si no, quedan
+// sueltos, para no dibujar una evolución que no se observó.
+// puntos: [{x: Date, y: número, etiqueta: texto bajo el punto, info: html del tooltip, textoAccesible, alHacerClic}]
+export function graficoPorObservacion(contenedor, puntos, { unidad = "", alto = 220, color = "var(--serie-1)", corte = Infinity } = {}) {
   contenedor.innerHTML = "";
   contenedor.classList.add("grafico");
   const ancho = Math.max(contenedor.clientWidth, 320);
   const m = { arriba: 12, derecha: 16, abajo: 26, izquierda: 44 };
-  const svg = nodo("svg", { viewBox: `0 0 ${ancho} ${alto}`, role: "img", "aria-label": "Evolución temporal" }, contenedor);
-  const xs = puntos.map((p) => p.x.getTime());
-  let xMin = Math.min(...xs);
-  let xMax = Math.max(...xs);
-  if (xMin === xMax) { xMin -= 3600e3; xMax += 3600e3; }
-  const { maximo, paso } = escalaEje(Math.max(...puntos.map((p) => p.y)) * 1.1);
-  const px = (v) => m.izquierda + ((v - xMin) / (xMax - xMin)) * (ancho - m.izquierda - m.derecha);
+  const svg = nodo("svg", { viewBox: `0 0 ${ancho} ${alto}`, role: "img", "aria-label": "Valor por observación" }, contenedor);
+  const ordenados = [...puntos].sort((a, b) => a.x - b.x);
+  const n = ordenados.length;
+  // Cada observación ocupa una franja del mismo ancho y su punto va en el centro de la franja
+  const franja = (ancho - m.izquierda - m.derecha) / n;
+  const px = (i) => m.izquierda + franja * (i + 0.5);
+  const { maximo, paso } = escalaEje(Math.max(...ordenados.map((p) => p.y)) * 1.1);
   const py = (v) => alto - m.abajo - (v / maximo) * (alto - m.arriba - m.abajo);
+  const decimales = decimalesDelPaso(paso);
 
   const eje = nodo("g", { class: "eje" }, svg);
   for (let v = 0; v <= maximo + 1e-9; v += paso) {
     nodo("line", { x1: m.izquierda, x2: ancho - m.derecha, y1: py(v), y2: py(v), class: v === 0 ? "eje-base" : "rejilla-linea" }, eje);
     const t = nodo("text", { x: m.izquierda - 8, y: py(v) + 4, "text-anchor": "end" }, eje);
-    t.textContent = `${num(v, paso < 1 ? 1 : 0)}${unidad}`;
-  }
-  const marcas = 4;
-  for (let i = 0; i <= marcas; i += 1) {
-    const v = xMin + ((xMax - xMin) * i) / marcas;
-    const t = nodo("text", { x: px(v), y: alto - 6, "text-anchor": i === 0 ? "start" : i === marcas ? "end" : "middle" }, eje);
-    t.textContent = formatoX ? formatoX(new Date(v)) : new Date(v).toISOString().slice(0, 10);
+    t.textContent = `${num(v, decimales)}${unidad}`;
   }
 
-  const ordenados = [...puntos].sort((a, b) => a.x - b.x);
-  if (ordenados.length > 1) {
-    const d = ordenados.map((p, i) => `${i ? "L" : "M"}${px(p.x.getTime())},${py(p.y)}`).join(" ");
-    nodo("path", { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  // Fechas bajo los puntos: todas si caben (unos 90 px cada una); si no, algunas repartidas,
+  // siempre la primera y la última
+  const caben = Math.max(2, Math.floor((ancho - m.izquierda - m.derecha) / 90));
+  const conFecha = [];
+  if (n <= caben) {
+    for (let i = 0; i < n; i += 1) conFecha.push(i);
+  } else {
+    for (let k = 0; k < caben; k += 1) conFecha.push(Math.round((k * (n - 1)) / (caben - 1)));
+  }
+  for (const i of conFecha) {
+    const t = nodo("text", { x: px(i), y: alto - 6, "text-anchor": "middle" }, eje);
+    t.textContent = ordenados[i].etiqueta;
+    // Si la fecha centrada bajo su punto se sale del dibujo por un costado, se corre lo justo hacia adentro
+    const mitad = t.getComputedTextLength() / 2;   // ancho del texto ya dibujado, en px
+    if (px(i) - mitad < 0) t.setAttribute("x", mitad);
+    if (px(i) + mitad > ancho) t.setAttribute("x", ancho - mitad);
+  }
+
+  // La línea se arma por tramos: "M" empieza un tramo nuevo y "L" une con el punto anterior
+  let d = "";
+  let uniones = 0;
+  for (let i = 0; i < n; i += 1) {
+    const cerca = i > 0 && ordenados[i].x - ordenados[i - 1].x < corte;   // restar fechas da milisegundos
+    if (cerca) uniones += 1;
+    d += `${cerca ? "L" : "M"}${px(i)},${py(ordenados[i].y)} `;
+  }
+  if (uniones > 0) {
+    nodo("path", { d: d.trim(), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
   }
   const tooltip = crearTooltip(contenedor);
-  for (const p of ordenados) {
-    const cx = px(p.x.getTime());
+  for (let i = 0; i < n; i += 1) {
+    const p = ordenados[i];
+    const cx = px(i);
     const cy = py(p.y);
     const g = nodo("g", { tabindex: 0, role: "button", "aria-label": p.textoAccesible || "" }, svg);
     nodo("circle", { cx, cy, r: 6, fill: "var(--superficie)" }, g);
@@ -138,7 +162,7 @@ export function curvasPerdida(contenedor, historial, { alto = 240 } = {}) {
   for (let v = 0; v <= maximo + 1e-9; v += paso) {
     nodo("line", { x1: m.izquierda, x2: ancho - m.derecha, y1: py(v), y2: py(v), class: v === 0 ? "eje-base" : "rejilla-linea" }, eje);
     const t = nodo("text", { x: m.izquierda - 8, y: py(v) + 4, "text-anchor": "end" }, eje);
-    t.textContent = num(v, paso < 1 ? 1 : 0);
+    t.textContent = num(v, decimalesDelPaso(paso));
   }
   for (const e of epocas) {
     if (epocas.length > 12 && e % 2 === 0 && e !== eMax) continue;

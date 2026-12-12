@@ -62,7 +62,8 @@ CREATE TABLE IF NOT EXISTS alertas (
     detalle     TEXT NOT NULL,
     valor       REAL,
     umbral      REAL,
-    revisada    INTEGER NOT NULL DEFAULT 0
+    revisada    INTEGER NOT NULL DEFAULT 0,
+    anterior_id INTEGER
 );
 CREATE TABLE IF NOT EXISTS reglas (
     id          TEXT PRIMARY KEY,
@@ -106,6 +107,13 @@ def iniciar():
     config.preparar_carpetas()
     with conexion() as con:
         con.executescript(ESQUEMA)
+        # Las bases creadas antes del 11/12 no tienen la columna anterior_id en alertas.
+        # CREATE TABLE IF NOT EXISTS no agrega columnas a una tabla que ya existe; ALTER TABLE sí.
+        columnas = []
+        for fila in con.execute("PRAGMA table_info(alertas)"):
+            columnas.append(fila["name"])
+        if "anterior_id" not in columnas:
+            con.execute("ALTER TABLE alertas ADD COLUMN anterior_id INTEGER")
 
 
 def ahora():
@@ -221,9 +229,19 @@ def guardar_alertas(analisis_id, alertas):
     with conexion() as con:
         for a in alertas:
             con.execute(
-                """INSERT INTO alertas (analisis_id, creado, regla, nivel, titulo, detalle, valor, umbral)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (analisis_id, ahora(), a["regla"], a["nivel"], a["titulo"], a["detalle"], a["valor"], a["umbral"]))
+                """INSERT INTO alertas (analisis_id, creado, regla, nivel, titulo, detalle, valor, umbral, anterior_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (analisis_id, ahora(), a["regla"], a["nivel"], a["titulo"], a["detalle"], a["valor"], a["umbral"],
+                 a.get("anterior_id")))
+
+
+def obtener_alerta(alerta_id):
+    """Una alerta con los datos básicos de su análisis, o None si no existe."""
+    with conexion() as con:
+        fila = con.execute(
+            """SELECT l.*, a.nombre, a.fuente, a.fecha_obs, a.sitio FROM alertas l
+               JOIN analisis a ON a.id = l.analisis_id WHERE l.id = ?""", (int(alerta_id),)).fetchone()
+    return None if fila is None else dict(fila)
 
 
 def listar_alertas(solo_pendientes=False, limite=100):

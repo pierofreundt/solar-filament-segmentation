@@ -4,6 +4,7 @@ import { api } from "./api.js";
 import { bloqueError } from "./ui.js";
 import { vistaAlertas } from "./vistas/alertas.js";
 import { vistaAnalizar } from "./vistas/analizar.js";
+import { vistaFicha } from "./vistas/ficha.js";
 import { vistaComparar, vistaDetalle, vistaHistorial } from "./vistas/historial.js";
 import { vistaInstitucional } from "./vistas/institucional.js";
 import { vistaModelo } from "./vistas/modelo.js";
@@ -36,6 +37,8 @@ const RUTAS = [
   // Alertas tiene pestañas: /alertas, /alertas/notificaciones, /alertas/reglas y /alertas/respuesta
   { patron: /^\/alertas(?:\/(notificaciones|reglas|respuesta))?$/, id: "alertas", titulo: "Alertas",
     vista: (m) => vistaAlertas(main, acciones, m[1] || "alertas") },
+  // Ficha de decisión de una alerta (en el menú queda marcada la sección Alertas)
+  { patron: /^\/alerta\/(\d+)$/, id: "alertas", titulo: "Recomendación", vista: (m) => vistaFicha(main, acciones, Number(m[1])) },
   { patron: /^\/modelo$/, id: "modelo", titulo: "Modelo", vista: () => vistaModelo(main) },
   { patron: /^\/institucional$/, id: "institucional", titulo: "Institucional", vista: () => vistaInstitucional(main) },
 ];

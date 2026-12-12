@@ -58,6 +58,7 @@ export const api = {
   csvHistorial: () => `${BASE}/analisis.csv`,
   alertas: (pendientes = false) => pedir(`/alertas?pendientes=${pendientes}`),
   marcarAlerta: (id, revisada) => pedir(`/alertas/${id}`, json("PATCH", { revisada })),
+  recomendacion: (id) => pedir(`/alertas/${id}/recomendacion`),
   notificar: (id, datos) => pedir(`/alertas/${id}/notificaciones`, json("POST", datos)),
   notificaciones: () => pedir("/notificaciones"),
   reglas: () => pedir("/reglas"),

@@ -2,7 +2,6 @@
 
 import { api } from "./api.js";
 import { entero, esc, fechaLocal, fechaObs, num, porcentaje } from "./util.js";
-import { queHacer } from "./protocolo.js";
 
 export const ICONOS = {
   atencion: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.5l6 11H2z"/><path d="M8 6.5v3M8 11.6v.1"/></svg>',
@@ -16,6 +15,8 @@ export const ICONOS = {
   correo: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2.5 4.5L8 9l5.5-4.5"/></svg>',
   mensaje: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>',
   imagen: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M5 9c1.5-.4 2.4-2 5-1.7"/></svg>',
+  ficha: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2.5" width="10" height="11" rx="1.5"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"/></svg>',
+  volver: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>',
 };
 
 export const NOMBRE_NIVEL = { atencion: "Atención", prioritaria: "Prioritaria", informativa: "Informativa" };
@@ -124,7 +125,7 @@ export function htmlResultado(a) {
       <div class="alerta">
         <div class="alerta-icono ${al.nivel}">${ICONOS[al.nivel] || ""}</div>
         <div class="alerta-cuerpo"><h3>${esc(al.titulo)} ${etiquetaNivel(al.nivel)}</h3><p>${esc(al.detalle)}</p>
-          ${queHacer(al.regla)}</div>
+          <div class="acciones-alerta"><a class="boton boton-chico" href="#/alerta/${al.id}">${ICONOS.ficha}Ver recomendación</a></div></div>
       </div>`).join("");
   } else {
     alertas = `<p class="sub">Ninguna regla activa se cumplió en este análisis.</p>`;

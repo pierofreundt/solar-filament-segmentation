@@ -26,6 +26,13 @@ export function fechaObs(texto) {
   return `${Number(m[3])} ${MESES[Number(m[2]) - 1]} ${m[1]}, ${m[4]}:${m[5]} UTC`;
 }
 
+// Solo el día, para el eje de un gráfico: "2013-02-19 06:31:34" -> "19 feb 2013"
+export function fechaCorta(texto) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(texto || "");
+  if (!m) return texto || "";
+  return `${Number(m[3])} ${MESES[Number(m[2]) - 1]} ${m[1]}`;
+}
+
 // Fecha local de un análisis ("2026-12-07T10:31:02")
 export function fechaLocal(texto) {
   if (!texto) return "";
@@ -87,4 +94,15 @@ export function escalaEje(maximo, marcas = 4) {
     if (o * potencia >= bruto) { paso = o * potencia; break; }
   }
   return { maximo: Math.ceil(maximo / paso) * paso, paso };
+}
+
+// Decimales que necesita el paso de un eje para escribirse exacto: 0,25 necesita 2; 0,5, uno; 2, ninguno.
+// Antes se usaba 1 decimal para todo paso menor que 1, y las marcas 0,25 y 0,75 salían como "0,3" y "0,8".
+export function decimalesDelPaso(paso) {
+  for (let decimales = 0; decimales < 4; decimales += 1) {
+    const escalado = paso * Math.pow(10, decimales);   // 0,25 por 100 = 25: con 2 decimales ya es un entero
+    // Se compara con un margen mínimo porque la coma flotante no es exacta (0,05 por 100 da 5,000000000000001)
+    if (Math.abs(escalado - Math.round(escalado)) < 1e-9) return decimales;
+  }
+  return 4;
 }

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from app import alertas, config
+from app import alertas, almacen, config
 from app.fuentes import catalogo
 from app.main import app
 
@@ -132,9 +132,65 @@ def test_reglas_configurables_generan_alertas(cliente):
 
 def test_resumen_del_panel(cliente):
     r = cliente.get("/api/resumen").json()
-    for clave in ("total_analisis", "total_filamentos", "alertas_pendientes", "por_fuente", "serie", "ultimos"):
+    for clave in ("total_analisis", "total_filamentos", "alertas_pendientes", "por_fuente", "serie", "ultimos",
+                  "situacion"):
         assert clave in r
+    assert r["situacion"]["estado"] in ("normal", "vigilancia", "urgente")
     assert str(config.DIR_ALMACEN) != ""
+
+
+def resultado_de_prueba(area, largo):
+    """Resultado de análisis armado a mano (sin imagen), con lo que usan las reglas y el almacén."""
+    return {"metodo": "unet", "parametros": {}, "filamentos": [],
+            "calidad": {"radio_disco_rel": 0.95, "saturados_pct": 0.1},
+            "indicadores": {"n_filamentos": 3, "area_total_px": 1000, "area_pct_disco": area, "largo_max_mm": largo,
+                            "puntuacion_media": 0.8, "duracion_s": 1.0}}
+
+
+def test_desaparicion_de_filamento_y_ficha_de_decision(cliente):
+    # Números del caso real del 29/09/2013 (Big Bear, 20:30 y 21:30 UTC), con una fecha que no choca con otras pruebas
+    meta = {"fuente": "subida", "nombre": "prueba_antes.png", "fecha_obs": "2001-01-01 10:00:00",
+            "sitio": "Big Bear (EE. UU.)", "procedencia": "Prueba"}
+    antes = almacen.guardar_analisis(meta, resultado_de_prueba(1.6, 417.0), "U-Net", None)
+    alertas.evaluar(antes, meta, resultado_de_prueba(1.6, 417.0))
+    meta_despues = dict(meta, nombre="prueba_despues.png", fecha_obs="2001-01-01 11:00:00")
+    despues = almacen.guardar_analisis(meta_despues, resultado_de_prueba(0.85, 177.0), "U-Net", None)
+    generadas = [a["regla"] for a in alertas.evaluar(despues, meta_despues, resultado_de_prueba(0.85, 177.0))]
+    assert "desaparicion_filamento" in generadas       # el largo bajó 58 %
+    assert "disminucion_area" not in generadas         # el área bajó 47 %, menos que el 50 % de esa regla
+
+    lista = cliente.get("/api/alertas").json()
+    alerta = next(a for a in lista if a["analisis_id"] == despues and a["regla"] == "desaparicion_filamento")
+    assert alerta["nivel"] == "prioritaria" and alerta["anterior_id"] == antes
+    assert f"1 hora antes (análisis #{antes})" in alerta["detalle"]
+    assert alerta["recomendacion"]["prioridad"] == "P1"
+
+    ficha = cliente.get(f"/api/alertas/{alerta['id']}/recomendacion").json()
+    for clave in ("situacion", "criticidad", "accion", "recursos", "impacto", "riesgos", "prioridad",
+                  "escalamiento", "escenarios", "evidencia"):
+        assert ficha[clave], clave
+    datos = [e["dato"] for e in ficha["evidencia"]]
+    assert "Filamento más largo antes" in datos and "Tiempo entre observaciones" in datos
+    assert ficha["escalamiento"]["nivel_actual"] == 2
+    assert cliente.get("/api/alertas/999999/recomendacion").status_code == 404
+    # Situación del panel: con una prioritaria pendiente, el estado es urgente
+    assert cliente.get("/api/resumen").json()["situacion"]["estado"] == "urgente"
+    for a in lista:
+        if a["analisis_id"] in (antes, despues):
+            cliente.patch(f"/api/alertas/{a['id']}", json={"revisada": True})
+
+
+def test_tiempo_entre_observaciones_en_palabras():
+    assert alertas.tiempo_entre("2013-09-29 20:30:54", "2013-09-29 20:31:54") == "1 minuto"
+    assert alertas.tiempo_entre("2013-09-29 20:30:54", "2013-09-29 21:15:54") == "45 minutos"
+    assert alertas.tiempo_entre("2013-09-29 20:30:54", "2013-09-29 21:30:54") == "1 hora"
+    assert alertas.tiempo_entre("2013-09-29 20:30:54", "2013-09-29 23:00:54") == "2,5 horas"
+    assert alertas.tiempo_entre("2013-09-29 20:30:54", "2013-09-30 02:30:54") == "6 horas"
+
+
+def test_cada_regla_tiene_su_guia(cliente):
+    for regla in cliente.get("/api/reglas").json():
+        assert regla["guia"]["accion"] and regla["guia"]["pasos"], regla["id"]
 
 
 def test_notificaciones_simuladas(cliente):

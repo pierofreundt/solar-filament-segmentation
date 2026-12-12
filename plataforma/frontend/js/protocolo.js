@@ -1,8 +1,8 @@
-// Qué hacer con cada alerta y para qué sirve la plataforma dentro de la cadena de respuesta
-// del clima espacial. Filum detecta y sigue filamentos; la confirmación de una erupción y el
-// pronóstico de su impacto en la Tierra corresponden a los centros oficiales.
-
-import { esc } from "./util.js";
+// Textos de la sección Alertas: para qué sirve la plataforma dentro de la cadena de respuesta del clima
+// espacial, la guía de la pantalla, el caso real y los borradores de los avisos. Qué hacer con cada alerta
+// (acción, recursos, escalamiento, escenarios) lo arma la API en backend/app/recomendaciones.py.
+// Filum detecta y sigue filamentos; la confirmación de una erupción y el pronóstico de su impacto en la
+// Tierra corresponden a los centros oficiales.
 
 export const ENLACES = {
   swpc: { texto: "NOAA SWPC", url: "https://www.swpc.noaa.gov" },
@@ -16,7 +16,8 @@ export const CADENA = [
   {
     titulo: "Filum detecta y avisa",
     texto: "En cada imagen H-alfa analizada mide área y largo de los filamentos y aplica las reglas. "
-      + "Si el área baja mucho entre dos observaciones cercanas, genera una alerta prioritaria.",
+      + "Si un filamento extenso desaparece o el área baja mucho entre dos observaciones cercanas, genera una "
+      + "alerta prioritaria con su ficha de decisión.",
     quien: "La plataforma, en segundos por imagen",
   },
   {
@@ -45,7 +46,9 @@ export const PREGUNTAS_USO = [
     pregunta: "¿Para qué sirve Filum?",
     respuestas: [
       "Para vigilar los filamentos sin revisar cada imagen a mano: dice cuándo hay filamentos grandes y avisa cuando "
-        + "el área baja de golpe, para que un observador mire a tiempo la imagen correcta.",
+        + "uno desaparece o el área baja de golpe, para que un observador mire a tiempo la imagen correcta.",
+      "Cada alerta trae una ficha de decisión: qué conviene hacer y en qué plazo, con qué instrumentos se confirma, "
+        + "quién decide en cada nivel y con qué datos se sostiene la recomendación.",
       "También deja un historial con área y largo de cada filamento, útil para estudiar su evolución.",
     ],
   },
@@ -74,77 +77,49 @@ export const PREGUNTAS_USO = [
   },
 ];
 
-// Para cada regla: qué significa la alerta y los pasos a seguir
-export const PROTOCOLO = {
-  area_alta: {
-    significa: "El área cubierta por filamentos supera el umbral de la regla. Con el valor por defecto, "
-      + "es más área que en el 95 % de las imágenes de entrenamiento.",
-    pasos: [
-      "Revisar la superposición del análisis: descartar manchas o bordes marcados por error.",
-      "Si los filamentos son reales, analizar las próximas observaciones GONG para seguir su evolución.",
-      "Marcar la alerta como revisada y anotar el resultado.",
-    ],
-  },
-  filamento_largo: {
-    significa: "Algún filamento supera el largo de la regla; con el valor por defecto, es más largo que el "
-      + "95 % de los anotados. Los grandes son los que más se siguen, porque si erupcionan pueden liberar "
-      + "una eyección de masa coronal.",
-    pasos: [
-      "Confirmar en la imagen que es un solo filamento y no dos unidos.",
-      "Analizar la siguiente observación GONG en una o dos horas; si el área total baja mucho, se activará la alerta de disminución.",
-      "Marcar la alerta como revisada.",
-    ],
-  },
-  disminucion_area: {
-    significa: "El área de filamentos bajó mucho respecto de la observación anterior. Puede ser una erupción, "
-      + "pero también nubes o una imagen de peor calidad.",
-    pasos: [
-      "Revisar si el mismo análisis tiene alerta de calidad y mirar la imagen: descartar nubes.",
-      "Analizar una imagen de la misma hora tomada por otra estación GONG.",
-      "Si el filamento desapareció de verdad, buscar la erupción en SDO y una eyección en SOHO LASCO.",
-      "Si hay eyección, seguir los avisos de NOAA SWPC o de la ESA y avisar al responsable del monitoreo.",
-      "Registrar lo que se encontró y marcar la alerta como revisada.",
-    ],
-  },
-  calidad_baja: {
-    significa: "No se ve el disco solar completo o hay muchos píxeles saturados: el resultado del modelo es poco confiable.",
-    pasos: [
-      "No usar este análisis para decidir nada.",
-      "Buscar una observación cercana en el tiempo, de otra estación GONG, y analizarla.",
-    ],
-  },
-  presencia: {
-    significa: "Solo registra que la imagen tiene filamentos; casi todas los tienen.",
-    pasos: ["No requiere acción."],
-  },
-};
-
-// Desplegable "Qué hacer" de una regla (lo usan la vista de Alertas y el detalle de un análisis).
-// Devuelve texto vacío si la regla no tiene protocolo. abierto=true lo muestra ya desplegado.
-export function queHacer(reglaId, abierto = false) {
-  const p = PROTOCOLO[reglaId];
-  if (!p) return "";
-  let pasos = "";
-  for (const paso of p.pasos) pasos += `<li>${esc(paso)}</li>`;
-  return `<details class="protocolo" ${abierto ? "open" : ""}><summary>Qué hacer</summary>
-    <p>${esc(p.significa)}</p><ol>${pasos}</ol></details>`;
-}
-
 // Guía de la pantalla Alertas: qué significa cada nivel y qué hace cada botón
 export const NIVELES = [
   { nivel: "informativa", texto: "Solo deja registro. No pide ninguna acción." },
   { nivel: "atencion", texto: "Algo fuera de lo común en una imagen. Conviene revisarla, sin urgencia." },
   { nivel: "prioritaria", texto: "Cambio brusco entre dos observaciones: puede ser una erupción o una nube. "
-    + "Se revisa cuanto antes y se avisa al equipo." },
+    + "Se revisa en la próxima hora y se avisa al equipo." },
 ];
 
 export const ACCIONES = [
+  { nombre: "Ver recomendación", texto: "La ficha de decisión: acción y plazo, recursos, escalamiento, escenarios y evidencia." },
   { nombre: "Mandar alerta al equipo", texto: "Mensaje corto al canal del equipo de guardia, para que alguien mire la imagen." },
-  { nombre: "Escribir correo", texto: "Correo al responsable del monitoreo con el detalle de la alerta y los pasos a seguir." },
+  { nombre: "Escribir correo", texto: "Correo al responsable del monitoreo con la situación, la acción recomendada y los pasos." },
   { nombre: "Ver imagen", texto: "Abre el análisis con los filamentos detectados para revisarlos." },
   { nombre: "Marcar revisada", texto: "La alerta deja de estar pendiente y queda en el historial." },
-  { nombre: "Qué hacer", texto: "Los pasos a seguir para esa alerta." },
 ];
+
+// Caso real para ver una alerta prioritaria: la erupción del 29 de septiembre de 2013. Los datos del evento
+// salen de las fuentes citadas; las medidas de Filum salen de analizar las dos observaciones GONG de Big Bear
+// (la letra B del nombre), tomadas antes y después de la erupción. Necesita conexión a internet.
+export const CASO_REAL = {
+  titulo: "Caso real: erupción del 29 de septiembre de 2013",
+  parrafos: [
+    "El 29 de septiembre de 2013 erupcionó un filamento grande del hemisferio norte del Sol. El catálogo de "
+      + "eyecciones en halo de SOHO LASCO registra la erupción a las 21:12 UTC, cerca de N23 W25, y una eyección "
+      + "de masa coronal de unos 1000 km/s. La eyección llegó a la Tierra el 2 de octubre (choque a las 01:20 UTC "
+      + "según el registro del CCMC de la NASA) y causó una tormenta geomagnética con Kp máximo 6 y auroras.",
+    "Filum analiza dos observaciones H-alfa de la estación GONG de Big Bear, de las 20:30 y las 21:30 UTC. El "
+      + "filamento más largo pasa de unos 417 Mm a 177 Mm y se genera la alerta prioritaria Desaparición de un "
+      + "filamento extenso. La regla de disminución del área no se activa: el área total baja 47 %, menos que su "
+      + "umbral de 50 %.",
+  ],
+  fuentes: [
+    { texto: "SOHO LASCO, eyección en halo del 29/09/2013", url: "https://umbra.nascom.nasa.gov/lasco/observations/halo/2013/130929" },
+    { texto: "NASA CCMC, llegada a la Tierra", url: "https://webtools.ccmc.gsfc.nasa.gov/CMEscoreboard/prediction/detail/98" },
+    { texto: "NASA, la erupción vista por SDO", url: "https://www.nasa.gov/content/solar-filament-eruption-creates-canyon-of-fire" },
+    { texto: "NASA, auroras del 2 de octubre", url: "https://www.nasa.gov/image-article/aurora-new-york-oct-2-2013" },
+  ],
+  // En este orden: primero la observación anterior, para que la segunda tenga con qué compararse
+  observaciones: [
+    { fuente: "gong", nombre: "20130929203054Bh.jpg", metodo: "unet" },
+    { fuente: "gong", nombre: "20130929213054Bh.jpg", metodo: "unet" },
+  ],
+};
 
 // Imagen de ejemplo para ver una alerta cuando todavía no hay ninguna (botón de la pestaña Alertas).
 // Barrido del 11/12 con la U-Net y las reglas por defecto: 4 de las 100 imágenes de Prueba con anotación
@@ -159,27 +134,31 @@ export const CONTACTOS = {
   mensaje: "#monitoreo-solar",
 };
 
-// Borradores del correo y del mensaje corto. "datos" trae la alerta ya en texto:
-// titulo, nivel, detalle, regla, analisisId, observacion y enlace (dirección del análisis en Filum).
-export function redactarCorreo(datos) {
-  const asunto = `Filum: alerta ${datos.nivel.toLowerCase()}, ${datos.titulo.toLowerCase()}`;
+// Borradores del correo y del mensaje corto.
+// "datos" trae la alerta ya en texto: titulo, nivel, detalle, analisisId, observacion, enlace (dirección del
+// análisis en Filum) y enlaceFicha (dirección de la ficha de decisión).
+// "ficha" es la ficha de decisión que devuelve la API: de ahí salen prioridad, acción, pasos y escalamiento.
+export function redactarCorreo(datos, ficha) {
+  const asunto = `Filum: alerta ${datos.nivel.toLowerCase()} ${ficha.prioridad.codigo}, ${datos.titulo.toLowerCase()}`;
+  // niveles es una lista que empieza en 0 y los niveles empiezan en 1: por eso el "- 1"
+  const nivel = ficha.escalamiento.niveles[ficha.escalamiento.nivel_actual - 1];
   let mensaje = "Filum generó una alerta.\n\n"
     + `Alerta: ${datos.titulo} (${datos.nivel})\n`
-    + `Detalle: ${datos.detalle}\n`
+    + `Prioridad: ${ficha.prioridad.codigo}, ${ficha.prioridad.plazo.toLowerCase()}\n`
+    + `Situación: ${datos.detalle}\n`
     + `Análisis: #${datos.analisisId}, observación ${datos.observacion}\n`
-    + `Imagen: ${datos.enlace}\n`;
-  const p = PROTOCOLO[datos.regla];
-  if (p) {
-    mensaje += `\nQué significa: ${p.significa}\n\nPasos a seguir:\n`;
-    for (let i = 0; i < p.pasos.length; i++) {
-      mensaje += `${i + 1}. ${p.pasos[i]}\n`;
-    }
+    + `Imagen: ${datos.enlace}\n`
+    + `Ficha de decisión: ${datos.enlaceFicha}\n\n`
+    + `Acción recomendada: ${ficha.accion.titulo}.\n${ficha.accion.justificacion}\n\nPasos a seguir:\n`;
+  for (let i = 0; i < ficha.accion.pasos.length; i++) {
+    mensaje += `${i + 1}. ${ficha.accion.pasos[i]}\n`;
   }
-  mensaje += "\nFilum detecta y sigue filamentos; no predice erupciones. La alerta necesita la revisión de una persona.";
+  mensaje += `\nEscalamiento: nivel ${nivel.nivel}, ${nivel.quien}. ${ficha.escalamiento.condicion}\n`
+    + "\nFilum detecta y sigue filamentos; no predice erupciones. La alerta necesita la revisión de una persona.";
   return { asunto, mensaje };
 }
 
-export function redactarMensaje(datos) {
-  return `Filum, alerta ${datos.nivel.toLowerCase()}: ${datos.titulo}. ${datos.detalle} `
-    + `Análisis #${datos.analisisId}, ${datos.enlace}`;
+export function redactarMensaje(datos, ficha) {
+  return `Filum, alerta ${datos.nivel.toLowerCase()} ${ficha.prioridad.codigo}: ${datos.titulo}. ${datos.detalle} `
+    + `Acción: ${ficha.accion.titulo.toLowerCase()}. Ficha: ${datos.enlaceFicha}`;
 }

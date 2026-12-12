@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { clasePixel, contarSobreUmbral, esc, escalaEje, fechaObs, horaUTC, num, porcentaje } from "../js/util.js";
+import { clasePixel, contarSobreUmbral, decimalesDelPaso, esc, escalaEje, fechaCorta, fechaObs, horaUTC, num, porcentaje } from "../js/util.js";
 
 test("formato de números con coma decimal", () => {
   assert.equal(num(0.5134, 3), "0,513");
@@ -15,6 +15,7 @@ test("fechas GONG en texto legible", () => {
   assert.equal(fechaObs("2014-06-09 19:58:54"), "9 jun 2014, 19:58 UTC");
   assert.equal(fechaObs(null), "sin fecha");
   assert.equal(horaUTC("2026-12-07 01:04:42"), "01:04 UTC");
+  assert.equal(fechaCorta("2013-02-19 06:31:34"), "19 feb 2013");
 });
 
 test("el texto se escapa antes de insertarlo como HTML", () => {
@@ -38,4 +39,10 @@ test("clase de cada píxel frente a la referencia", () => {
 test("escala de ejes con números redondos", () => {
   assert.deepEqual(escalaEje(1.37), { maximo: 1.5, paso: 0.5 });
   assert.deepEqual(escalaEje(0), { maximo: 1, paso: 0.25 });
+  // Rótulos exactos de las marcas: 0,25 necesita 2 decimales (antes salía "0,3")
+  assert.equal(decimalesDelPaso(0.25), 2);
+  assert.equal(decimalesDelPaso(0.5), 1);
+  assert.equal(decimalesDelPaso(2), 0);
+  assert.equal(decimalesDelPaso(2.5), 1);
+  assert.equal(decimalesDelPaso(0.05), 2);
 });

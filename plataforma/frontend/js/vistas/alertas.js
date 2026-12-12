@@ -1,11 +1,11 @@
-// Alertas: las que generaron las reglas (con botones para avisar al equipo), las notificaciones
-// registradas (simuladas), la configuración de las reglas y qué pasa después de una alerta.
+// Alertas: las que generaron las reglas (con su recomendación y botones para avisar al equipo), las
+// notificaciones registradas (simuladas), la configuración de las reglas y qué pasa después de una alerta.
 
 import { api } from "../api.js";
 import { aviso, bloqueError, etiquetaNivel, ICONOS, NOMBRE_NIVEL, vacio } from "../ui.js";
 import { esc, fechaLocal, fechaObs, num } from "../util.js";
 import {
-  ACCIONES, CADENA, CONTACTOS, EJEMPLO_ALERTA, ENLACES, NIVELES, PREGUNTAS_USO, queHacer, redactarCorreo, redactarMensaje,
+  ACCIONES, CADENA, CASO_REAL, CONTACTOS, EJEMPLO_ALERTA, ENLACES, NIVELES, PREGUNTAS_USO, redactarCorreo, redactarMensaje,
 } from "../protocolo.js";
 
 const TIPOS = { deteccion: "Detección", seguimiento: "Seguimiento", calidad: "Calidad" };
@@ -24,6 +24,45 @@ const PESTANAS = [
 ];
 
 const enlace = (e) => `<a href="${e.url}" target="_blank" rel="noopener">${esc(e.texto)}</a>`;
+
+// Caso real (CASO_REAL, en protocolo.js): analiza las dos observaciones GONG en orden y abre la ficha de la
+// alerta de desaparición. Si el caso ya se analizó antes, abre esa ficha sin repetir los análisis.
+async function verCasoReal(boton, al) {
+  const textoBoton = boton.textContent;
+  boton.disabled = true;
+  boton.textContent = "Buscando el caso...";
+  try {
+    const nombreUltima = CASO_REAL.observaciones[CASO_REAL.observaciones.length - 1].nombre;
+    let alerta = null;
+    // 1) ¿Ya está? Se busca entre todas las alertas, revisadas o no
+    for (const a of await api.alertas(false)) {
+      if (a.nombre === nombreUltima && a.regla === "desaparicion_filamento") alerta = a;
+    }
+    // 2) Si no está, se analizan las dos observaciones, una después de la otra (await espera cada análisis)
+    if (alerta === null) {
+      for (let i = 0; i < CASO_REAL.observaciones.length; i++) {
+        boton.textContent = `Analizando la observación ${i + 1} de ${CASO_REAL.observaciones.length}...`;
+        const r = await api.analizar(CASO_REAL.observaciones[i]);
+        for (const a of r.alertas) {
+          if (a.regla === "desaparicion_filamento") alerta = a;
+        }
+      }
+      al.actualizarAlertas();
+    }
+    if (alerta === null) {
+      // Pasa si alguien cambió o desactivó la regla en la pestaña Reglas: se dice tal cual
+      aviso("Las dos observaciones quedaron en el Historial, pero con las reglas actuales no se generó la alerta de desaparición (ver la pestaña Reglas).");
+      boton.disabled = false;
+      boton.textContent = textoBoton;
+      return;
+    }
+    location.hash = `#/alerta/${alerta.id}`;
+  } catch (e) {
+    aviso(e.message, "error");
+    boton.disabled = false;
+    boton.textContent = textoBoton;
+  }
+}
 
 export async function vistaAlertas(main, al, pestana) {
   let pestanas = "";
@@ -50,7 +89,7 @@ export async function vistaAlertas(main, al, pestana) {
   } else if (pestana === "reglas") {
     await mostrarReglas(contenido);
   } else if (pestana === "respuesta") {
-    mostrarRespuesta(contenido);
+    mostrarRespuesta(contenido, al);
   } else {
     await mostrarAlertas(contenido, al);
   }
@@ -97,13 +136,17 @@ async function mostrarAlertas(contenido, al) {
       return;
     }
     if (!lista.length) {
-      // Sin alertas, la pantalla explica por qué y ofrece analizar una imagen real que sí genera una
-      // (EJEMPLO_ALERTA, en protocolo.js). Es un análisis de verdad: queda guardado en el Historial.
+      // Sin alertas, la pantalla explica por qué y ofrece dos análisis reales que sí generan una: una imagen
+      // de ejemplo (EJEMPLO_ALERTA, sin internet) y el caso real de 2013 (CASO_REAL, con internet).
+      // Los dos quedan guardados en el Historial como cualquier otro análisis.
       const titulo = estado.pendientes ? "No hay alertas pendientes" : "Todavía no hay alertas";
       const texto = "Ningún análisis cumplió una regla con los umbrales actuales. Para ver cómo funciona una alerta, "
-        + "analiza una imagen de ejemplo que, con las reglas por defecto, genera una alerta: es un análisis real y queda en el Historial.";
-      caja.innerHTML = vacio(titulo, texto,
-        '<button class="boton boton-primario" type="button" data-ejemplo>Analizar imagen de ejemplo</button>');
+        + "analiza la imagen de ejemplo (genera una alerta de atención) o el caso real de una erupción de 2013 (genera "
+        + "una alerta prioritaria y necesita internet). Son análisis reales y quedan en el Historial.";
+      caja.innerHTML = vacio(titulo, texto, `<div class="acciones-vacio">
+        <button class="boton boton-primario" type="button" data-ejemplo>Analizar imagen de ejemplo</button>
+        <button class="boton" type="button" data-caso>Ver el caso real de 2013</button></div>`);
+      caja.querySelector("[data-caso]").addEventListener("click", (ev) => verCasoReal(ev.currentTarget, al));
       caja.querySelector("[data-ejemplo]").addEventListener("click", async (ev) => {
         const boton = ev.currentTarget;
         boton.disabled = true;
@@ -178,20 +221,26 @@ function htmlAlerta(a, avisos) {
     for (const n of avisos) partes.push(`${CANALES[n.canal].toLowerCase()} a ${esc(n.destinatario)} (${esc(fechaLocal(n.creado))})`);
     lineaAvisos = `<p class="notificada">${ICONOS.bueno}Avisada por ${partes.join("; ")}. Simulación.</p>`;
   }
+  // a.recomendacion: resumen de la ficha (acción, prioridad, plazo y quién actúa), lo agrega la API a cada alerta
+  const rec = a.recomendacion;
+  // Una prioritaria sin revisar es lo más urgente: su icono late y su botón de recomendación es el principal
+  const urgente = !a.revisada && a.nivel === "prioritaria";
   return `<div class="alerta ${a.revisada ? "revisada" : ""}">
-    <div class="alerta-icono ${a.nivel}">${ICONOS[a.nivel] || ""}</div>
+    <div class="alerta-icono ${a.nivel} ${urgente ? "latiendo" : ""}">${ICONOS[a.nivel] || ""}</div>
     <div class="alerta-cuerpo">
       <h3>${esc(a.titulo)} ${etiquetaNivel(a.nivel)}</h3>
       <p>${esc(a.detalle)}</p>
+      <p class="recomendacion-linea"><strong>${esc(rec.accion)}.</strong> Prioridad ${esc(rec.prioridad)},
+        ${esc(rec.plazo.toLowerCase())}. Actúa: ${esc(rec.quien)}.</p>
       <div class="alerta-meta">Análisis #${a.analisis_id}, observación ${esc(fechaObs(a.fecha_obs))}.
         Generada ${esc(fechaLocal(a.creado))}.</div>
       <div class="acciones-alerta">
+        <a class="boton boton-chico ${urgente ? "boton-primario" : ""}" href="#/alerta/${a.id}">${ICONOS.ficha}Ver recomendación</a>
         <button class="boton boton-chico" type="button" data-enviar="mensaje" data-alerta="${a.id}">${ICONOS.mensaje}Mandar alerta al equipo</button>
         <button class="boton boton-chico" type="button" data-enviar="correo" data-alerta="${a.id}">${ICONOS.correo}Escribir correo</button>
         <a class="boton boton-chico" href="#/analisis/${a.analisis_id}">${ICONOS.imagen}Ver imagen</a>
       </div>
       ${lineaAvisos}
-      ${queHacer(a.regla, !a.revisada && a.nivel === "prioritaria")}
     </div>
     <div class="alerta-revisar"><button class="boton boton-chico" type="button" data-revisar="${a.id}" data-estado="${a.revisada ? 0 : 1}">
       ${a.revisada ? "Reabrir" : "Marcar revisada"}</button></div>
@@ -200,25 +249,34 @@ function htmlAlerta(a, avisos) {
 
 // Diálogo para escribir el correo o el mensaje de una alerta. Al enviar, la API lo registra como
 // notificación simulada (no sale nada del sistema) y la lista se vuelve a cargar con alTerminar.
-function abrirEnvio(canal, alerta, alTerminar) {
+async function abrirEnvio(canal, alerta, alTerminar) {
   const esCorreo = canal === "correo";
+  // El borrador lleva la acción, los pasos y el escalamiento de la ficha de decisión, que se pide a la API
+  let ficha;
+  try {
+    ficha = await api.recomendacion(alerta.id);
+  } catch (e) {
+    aviso(e.message, "error");
+    return;
+  }
+  const direccion = `${location.origin}${location.pathname}`;
   const datos = {
     titulo: alerta.titulo,
     nivel: NOMBRE_NIVEL[alerta.nivel] || alerta.nivel,
     detalle: alerta.detalle,
-    regla: alerta.regla,
     analisisId: alerta.analisis_id,
     observacion: fechaObs(alerta.fecha_obs),
-    enlace: `${location.origin}${location.pathname}#/analisis/${alerta.analisis_id}`,
+    enlace: `${direccion}#/analisis/${alerta.analisis_id}`,
+    enlaceFicha: `${direccion}#/alerta/${alerta.id}`,
   };
   let asunto = "";
   let mensaje = "";
   if (esCorreo) {
-    const borrador = redactarCorreo(datos);
+    const borrador = redactarCorreo(datos, ficha);
     asunto = borrador.asunto;
     mensaje = borrador.mensaje;
   } else {
-    mensaje = redactarMensaje(datos);
+    mensaje = redactarMensaje(datos, ficha);
   }
   // El último destinatario usado se recuerda en este navegador (localStorage)
   const destinatario = localStorage.getItem(`filum.destinatario.${canal}`) || CONTACTOS[canal];
@@ -227,14 +285,14 @@ function abrirEnvio(canal, alerta, alTerminar) {
   dialogo.className = "dialogo dialogo-ancho";
   dialogo.innerHTML = `<form method="dialog" class="envio">
     <h2>${esCorreo ? "Escribir correo" : "Mandar alerta al equipo"}</h2>
-    <p>${esCorreo ? "Correo al responsable del monitoreo, con el detalle de la alerta y los pasos a seguir."
+    <p>${esCorreo ? "Correo al responsable del monitoreo, con la situación, la acción recomendada y los pasos a seguir."
     : "Mensaje corto al canal del equipo de guardia."} Es una simulación: queda registrado en Notificaciones y no se envía nada.</p>
     <div class="campo"><label for="envio-para">Para</label>
       <input class="entrada" id="envio-para" name="para" required minlength="3" maxlength="200" value="${esc(destinatario)}"></div>
     ${esCorreo ? `<div class="campo"><label for="envio-asunto">Asunto</label>
       <input class="entrada" id="envio-asunto" name="asunto" maxlength="200" value="${esc(asunto)}"></div>` : ""}
     <div class="campo"><label for="envio-mensaje">Mensaje</label>
-      <textarea class="entrada" id="envio-mensaje" name="mensaje" rows="${esCorreo ? 11 : 4}" required maxlength="4000">${esc(mensaje)}</textarea></div>
+      <textarea class="entrada" id="envio-mensaje" name="mensaje" rows="${esCorreo ? 14 : 5}" required maxlength="4000">${esc(mensaje)}</textarea></div>
     <div class="dialogo-acciones">
       <button class="boton" value="cancelar" formnovalidate>Cancelar</button>
       <button class="boton boton-primario" value="enviar">Enviar (simulación)</button>
@@ -332,7 +390,7 @@ async function mostrarReglas(contenido) {
       <div>
         <h3>${esc(r.nombre)} <span class="etiqueta-tipo">${TIPOS[r.tipo]}</span> ${etiquetaNivel(r.nivel)}</h3>
         <p>${esc(r.descripcion)}</p>
-        ${queHacer(r.id)}
+        ${guiaRegla(r.guia)}
         <div class="regla-campos">
           <div class="campo"><label>Umbral (${esc(r.unidad)})</label>
             <input class="entrada" type="number" name="valor" step="any" min="0" value="${r.valor}" required></div>
@@ -365,9 +423,18 @@ async function mostrarReglas(contenido) {
   }
 }
 
+// Desplegable "Qué hacer" de una regla. r.guia lo manda la API (/api/reglas, desde recomendaciones.py),
+// así la pestaña Reglas y la ficha de decisión dicen siempre lo mismo.
+function guiaRegla(guia) {
+  let pasos = "";
+  for (const p of guia.pasos) pasos += `<li>${esc(p)}</li>`;
+  return `<details class="protocolo"><summary>Qué hacer</summary><p>${esc(guia.significa)}</p>
+    <p><strong>Acción recomendada:</strong> ${esc(guia.accion)}.</p><ol>${pasos}</ol></details>`;
+}
+
 // Pestaña Cómo responder ------------------------------------------------------------------------
 
-function mostrarRespuesta(contenido) {
+function mostrarRespuesta(contenido, al) {
   let pasos = "";
   for (let i = 0; i < CADENA.length; i++) {
     const c = CADENA[i];
@@ -380,6 +447,10 @@ function mostrarRespuesta(contenido) {
     for (const r of p.respuestas) respuestas += `<p>${esc(r)}</p>`;
     preguntas += `<div><h3>${esc(p.pregunta)}</h3>${respuestas}</div>`;
   }
+  let caso = "";
+  for (const p of CASO_REAL.parrafos) caso += `<p>${esc(p)}</p>`;
+  const fuentesCaso = [];
+  for (const f of CASO_REAL.fuentes) fuentesCaso.push(enlace(f));
   contenido.innerHTML = `
     <section class="tarjeta">
       <div class="tarjeta-cabecera"><h2>Cadena de respuesta</h2><span class="sub">qué pasa después de una alerta</span></div>
@@ -387,13 +458,20 @@ function mostrarRespuesta(contenido) {
       <p class="ayuda separado">Fuentes para confirmar: ${enlace(ENLACES.sdo)}, ${enlace(ENLACES.soho)}, ${enlace(ENLACES.swpc)}
         y ${enlace(ENLACES.esa)}.</p>
     </section>
+    <section class="tarjeta separado">
+      <div class="tarjeta-cabecera"><h2>${esc(CASO_REAL.titulo)}</h2><span class="sub">necesita conexión a internet</span></div>
+      <div class="texto-largo">${caso}</div>
+      <p class="ayuda separado">Fuentes: ${fuentesCaso.join(", ")}.</p>
+      <div class="separado"><button class="boton boton-primario" type="button" data-caso>Analizar las dos observaciones y ver la ficha</button></div>
+    </section>
     <section class="tarjeta separado"><div class="preguntas-uso">${preguntas}</div></section>
     <section class="conceptos separado">
       <div class="tarjeta concepto"><h3>Detección</h3><p>Encontrar filamentos en una imagen. Es lo que hace la U-Net y lo que se evaluó con métricas.</p>
         <div class="estado-concepto"><span class="etiqueta-estado bueno">${ICONOS.bueno}Incluido</span></div></div>
-      <div class="tarjeta concepto"><h3>Seguimiento</h3><p>Comparar observaciones cercanas en el tiempo para notar cambios, como una disminución marcada del área.</p>
+      <div class="tarjeta concepto"><h3>Seguimiento</h3><p>Comparar observaciones cercanas en el tiempo para notar cambios, como la desaparición de un filamento extenso o una disminución marcada del área.</p>
         <div class="estado-concepto"><span class="etiqueta-estado bueno">${ICONOS.bueno}Incluido, con reglas simples</span></div></div>
       <div class="tarjeta concepto"><h3>Predicción</h3><p>Anticipar una erupción o una eyección de masa coronal. Requiere otros datos y una validación específica.</p>
         <div class="estado-concepto"><span class="etiqueta-estado">${ICONOS.informativa}No incluido</span></div></div>
     </section>`;
+  contenido.querySelector("[data-caso]").addEventListener("click", (ev) => verCasoReal(ev.currentTarget, al));
 }
